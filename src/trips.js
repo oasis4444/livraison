@@ -133,12 +133,11 @@ async function cancelTrip(ctx, env) {
 
 // ---------------------------------------------------------------- suivi public (lien envoyé au destinataire / logiciel de vente)
 async function trackPublic(ctx, env) {
-  const s = await one(env, `SELECT s.*, u.name AS courier_name, u.phone AS courier_phone, c.lat AS clat, c.lng AS clng, c.last_seen AS cseen, c.vehicle, c.vehicle AS courier_vehicle,
-      (SELECT name FROM users WHERE id = s.pickup_courier_id) AS pickup_courier_name, (SELECT name FROM users WHERE id = s.delivery_courier_id) AS delivery_courier_name,
-      (SELECT vehicle FROM couriers WHERE user_id = s.pickup_courier_id) AS pickup_courier_vehicle, (SELECT vehicle FROM couriers WHERE user_id = s.delivery_courier_id) AS delivery_courier_vehicle
+  const { stepOf, STEP_LABELS, whereNow, teamOf, CREW_SQL } = await import('./shipments.js');
+  const s = await one(env, `SELECT s.*, u.name AS courier_name, u.phone AS courier_phone, json_object('clat', c.lat, 'clng', c.lng, 'cseen', c.last_seen, 'vehicle', c.vehicle) AS cpos, ${CREW_SQL} AS crew
     FROM shipments s LEFT JOIN users u ON u.id = s.courier_id LEFT JOIN couriers c ON c.user_id = s.courier_id WHERE s.track_token = ?`, ctx.params.ref);
   if (!s) fail(404, 'not_found', 'Lien de suivi invalide');
-  const { stepOf, STEP_LABELS, whereNow, teamOf } = await import('./shipments.js');
+  Object.assign(s, JSON.parse(s.cpos || '{}')); delete s.cpos; // position du livreur groupée (limite D1 : 100 colonnes)
   const step = stepOf(s);
   // La position du livreur n'est visible que pendant la livraison (en route vers le destinataire), jamais avant ni après.
   const delivering = s.status === 'picked_up' && (!s.relay || (s.leg === 'delivery' && !!s.centre_out_at));

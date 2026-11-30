@@ -186,6 +186,7 @@ export function whereNow(s) {
 }
 // Qui a récupéré, qui livre (deux livreurs en relais, ou le même).
 export function teamOf(s) {
+  withCrew(s);
   const pid = s.pickup_courier_id || (s.relay ? null : s.courier_id), did = s.delivery_courier_id || (s.relay ? null : s.courier_id);
   const nameOf = (id) => (id === s.pickup_courier_id ? s.pickup_courier_name : id === s.delivery_courier_id ? s.delivery_courier_name : null) || (id === s.courier_id ? s.courier_name : null);
   const vehOf = (id) => (id === s.pickup_courier_id ? s.pickup_courier_vehicle : id === s.delivery_courier_id ? s.delivery_courier_vehicle : null) || (id === s.courier_id ? s.courier_vehicle : null) || 'velo';
@@ -195,6 +196,7 @@ export function teamOf(s) {
 }
 
 export function publicShipment(s) {
+  withCrew(s);
   return {
     id: s.id, ref: s.ref, external_ref: s.external_ref, status: s.status, step: stepOf(s), step_label: STEP_FR[stepOf(s)], stage_at: s.stage_at, source: s.source,
     sender: { name: s.sender_name, phone: s.sender_phone, address: s.pickup_addr, lat: s.pickup_lat, lng: s.pickup_lng },
@@ -220,10 +222,23 @@ export function publicShipment(s) {
   };
 }
 
+// D1 refuse plus de 100 colonnes par résultat : « shipments » en a déjà ~94, donc les infos des livreurs
+// (noms et véhicules) arrivent groupées dans UNE colonne JSON « crew », dépliée par withCrew().
+export const CREW_SQL = `json_object('pickup_courier_name', (SELECT name FROM users WHERE id = s.pickup_courier_id),
+  'delivery_courier_name', (SELECT name FROM users WHERE id = s.delivery_courier_id),
+  'courier_vehicle', (SELECT vehicle FROM couriers WHERE user_id = s.courier_id),
+  'pickup_courier_vehicle', (SELECT vehicle FROM couriers WHERE user_id = s.pickup_courier_id),
+  'delivery_courier_vehicle', (SELECT vehicle FROM couriers WHERE user_id = s.delivery_courier_id))`;
+export function withCrew(s) {
+  if (s && typeof s.crew === 'string') {
+    try { for (const [k, v] of Object.entries(JSON.parse(s.crew))) if (s[k] == null) s[k] = v; } catch {}
+    delete s.crew;
+  }
+  return s;
+}
+
 const SHIP_SQL = `SELECT s.*, cu.name AS courier_name, cu.phone AS courier_phone, a.name AS axe_name,
-  (SELECT name FROM users WHERE id = s.pickup_courier_id) AS pickup_courier_name, (SELECT name FROM users WHERE id = s.delivery_courier_id) AS delivery_courier_name,
-  (SELECT vehicle FROM couriers WHERE user_id = s.courier_id) AS courier_vehicle, (SELECT vehicle FROM couriers WHERE user_id = s.pickup_courier_id) AS pickup_courier_vehicle,
-  (SELECT vehicle FROM couriers WHERE user_id = s.delivery_courier_id) AS delivery_courier_vehicle,
+  ${CREW_SQL} AS crew,
   CASE WHEN tr.id IS NOT NULL THEN substr(tr.from_addr, 1, instr(tr.from_addr || ',', ',') - 1) || ' → ' || substr(tr.to_addr, 1, instr(tr.to_addr || ',', ',') - 1) END AS trip_label
   FROM shipments s LEFT JOIN users cu ON cu.id = s.courier_id LEFT JOIN axes a ON a.id = s.axe_id LEFT JOIN courier_trips tr ON tr.id = s.trip_id`;
 

@@ -238,7 +238,7 @@ export async function syncTsena(env, { force = false } = {}) {
     }
 
     // 3. Alefa → Tsena : avancement, livreur et code de réception.
-    const links = await all(env, `SELECT l.*, s.*, cu.name AS courier_name FROM tsena_links l JOIN shipments s ON s.id = l.shipment_id
+    const links = await all(env, `SELECT l.shipment_id, l.doc_id, l.last_step, l.base_note, s.*, cu.name AS courier_name FROM tsena_links l JOIN shipments s ON s.id = l.shipment_id
       LEFT JOIN users cu ON cu.id = s.courier_id WHERE s.created_at > ?`, now() - 14 * 864e5);
     const byDoc = Object.fromEntries(docs.map((d) => [d.docId, d]));
     for (const x of links) {
