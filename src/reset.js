@@ -24,23 +24,28 @@ const count = async (env, t, where = '', ...args) => (await one(env, `SELECT COU
 function mainAdmin(u) { if (staffPerms(u)) fail(403, 'forbidden', 'Réservé à l\'administrateur principal'); }
 
 // Ce qui serait effacé (aperçu affiché avant de confirmer).
-async function plan(env, { couriers = false, clients = false } = {}) {
+async function plan(env, { couriers = false, clients = false, keep = [] } = {}) {
   const have = new Set(await tables(env));
   const activity = {};
   for (const t of ACTIVITY) if (have.has(t)) { const n = await count(env, t); if (n) activity[t] = n; }
   const keptClients = clients ? await all(env, "SELECT DISTINCT u.id, u.name FROM users u JOIN merchants m ON m.user_id = u.id WHERE u.role = 'client'") : [];
   const accounts = {
-    couriers: couriers ? await all(env, "SELECT id, name, phone FROM users WHERE role = 'courier' ORDER BY name") : [],
+    // Livreurs : tous, sauf ceux cochés « à garder » (par défaut ceux qui ont déjà un planning d'axes)
+    all_couriers: couriers ? await all(env, `SELECT u.id, u.name, u.phone, ${have.has('courier_axes') ? '(SELECT COUNT(*) FROM courier_axes ca WHERE ca.courier_id = u.id)' : '0'} AS axes FROM users u WHERE u.role = 'courier' ORDER BY u.name`) : [],
+    couriers: [],
     clients: clients ? (await all(env, "SELECT id, name, phone FROM users WHERE role = 'client' ORDER BY name")).filter((u) => !keptClients.some((k) => k.id === u.id)) : [],
     kept_clients: keptClients, // propriétaires d'une clé API (logiciel de vente) : gardés pour ne pas couper la connexion
   };
+  const keepIds = new Set((Array.isArray(keep) ? keep : String(keep || '').split(',')).map(Number).filter(Number.isInteger));
+  accounts.couriers = accounts.all_couriers.filter((c) => !keepIds.has(c.id));
+  accounts.kept_couriers = accounts.all_couriers.filter((c) => keepIds.has(c.id));
   return { activity, total: Object.values(activity).reduce((a, n) => a + n, 0), accounts, untouched: [...have].filter((t) => !ACTIVITY.includes(t) && !KEEP.includes(t)) };
 }
 
 async function resetPreview(ctx, env) {
   mainAdmin(ctx.user);
   const p = ctx.url.searchParams;
-  return json(await plan(env, { couriers: p.get('couriers') === '1', clients: p.get('clients') === '1' }));
+  return json(await plan(env, { couriers: p.get('couriers') === '1', clients: p.get('clients') === '1', keep: p.get('keep') || '' }));
 }
 
 // Sauvegarde complète en JSON (à télécharger avant d'effacer). Les sessions et la clé privée des notifications ne sont pas incluses.
@@ -59,7 +64,7 @@ async function reset(ctx, env) {
   const me = await one(env, 'SELECT pass_hash, pass_salt FROM users WHERE id = ?', u.id);
   const h = await hashPassword(str(b.password, { min: 1, name: 'Mot de passe' }), me.pass_salt, iterations(env));
   if (!safeEqual(h, me.pass_hash)) fail(403, 'bad_credentials', 'Mot de passe incorrect');
-  const p = await plan(env, { couriers: !!b.couriers, clients: !!b.clients });
+  const p = await plan(env, { couriers: !!b.couriers, clients: !!b.clients, keep: b.keep_couriers || [] });
   const stmts = [env.DB.prepare('PRAGMA defer_foreign_keys = on')];
   for (const t of ACTIVITY) if (p.activity[t] != null) stmts.push(env.DB.prepare(`DELETE FROM "${t}"`));
   const gone = [...p.accounts.couriers, ...p.accounts.clients].map((x) => x.id);

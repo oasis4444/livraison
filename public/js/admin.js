@@ -828,18 +828,22 @@ async function resetForm() {
     <button class="btn danger block lg" data-rgo disabled>Effacer définitivement</button>
     <p class="tiny muted" style="margin:0">Impossible à annuler depuis le logiciel. Les commandes encore « En attente » dans Tsena seront réimportées : annulez aussi les commandes de test dans Tsena.</p></div>`);
   const el = m.el.querySelector('[data-rz]');
-  let backed = false;
-  const opts = () => ({ couriers: el.querySelector('[data-rc=couriers]').checked, clients: el.querySelector('[data-rc=clients]').checked });
+  let backed = false, keep = null; // livreurs à garder (null = pas encore choisi : ceux qui ont un planning)
+  const opts = () => ({ couriers: el.querySelector('[data-rc=couriers]').checked, clients: el.querySelector('[data-rc=clients]').checked, keep_couriers: keep || [] });
   const sync = () => { el.querySelector('[data-rgo]').disabled = !(backed && el.querySelector('[data-rpw]').value && el.querySelector('[data-rok]').value.trim() === 'EFFACER'); };
   const preview = async () => {
-    const o = opts(), p = await api('GET', `/api/admin/reset/preview?couriers=${o.couriers ? 1 : 0}&clients=${o.clients ? 1 : 0}`);
+    let o = opts(), p = await api('GET', `/api/admin/reset/preview?couriers=${o.couriers ? 1 : 0}&clients=${o.clients ? 1 : 0}&keep=${(keep || []).join(',')}`);
+    if (o.couriers && keep === null) { keep = p.accounts.all_couriers.filter((c) => c.axes > 0).map((c) => c.id); o = opts(); p = await api('GET', `/api/admin/reset/preview?couriers=1&clients=${o.clients ? 1 : 0}&keep=${keep.join(',')}`); }
     const rows = Object.entries(p.activity).map(([k, n]) => `<div class="row between small"><span>${esc(RESET_LABELS[k] || k)}</span><b>${n}</b></div>`).join('');
     el.querySelector('[data-rprev]').innerHTML = `<b>Sera effacé :</b>${rows || '<p class="small muted" style="margin:4px 0">Aucune activité enregistrée.</p>'}
-      ${p.accounts.couriers.length ? `<div class="small" style="margin-top:8px"><b>${p.accounts.couriers.length} compte(s) livreur :</b> ${p.accounts.couriers.map((u) => esc(u.name)).join(', ')}</div>` : ''}
+      ${o.couriers ? `<div class="small" style="margin-top:8px"><b>Livreurs à garder</b> <span class="tiny muted">(cochés = gardés ; les autres sont supprimés)</span>
+        ${p.accounts.all_couriers.map((u) => `<label class="row small" style="gap:8px;margin:3px 0"><input type="checkbox" data-keep="${u.id}" ${keep.includes(u.id) ? 'checked' : ''}> ${esc(u.name)} <span class="tiny muted">${esc(phoneFmt(u.phone))}${u.axes ? ' · planning' : ''}</span></label>`).join('')}
+        <div style="margin-top:4px">${p.accounts.couriers.length ? `<b style="color:var(--red)">${p.accounts.couriers.length} supprimé(s) :</b> ${p.accounts.couriers.map((u) => esc(u.name)).join(', ')}` : 'Aucun livreur supprimé.'}</div></div>` : ''}
       ${p.accounts.clients.length ? `<div class="small" style="margin-top:6px"><b>${p.accounts.clients.length} compte(s) client :</b> ${p.accounts.clients.map((u) => esc(u.name)).join(', ')}</div>` : ''}
       ${p.accounts.kept_clients.length ? `<div class="tiny muted" style="margin-top:6px">Gardés (clé API d'un logiciel de vente) : ${p.accounts.kept_clients.map((u) => esc(u.name)).join(', ')}</div>` : ''}`;
   };
   el.querySelectorAll('[data-rc]').forEach((c) => (c.onchange = () => preview().catch(toastErr)));
+  el.querySelector('[data-rprev]').onchange = (e) => { const c = e.target.closest('[data-keep]'); if (!c) return; const id = Number(c.dataset.keep); keep = c.checked ? [...new Set([...(keep || []), id])] : (keep || []).filter((x) => x !== id); preview().catch(toastErr); };
   el.querySelector('[data-rpw]').oninput = sync; el.querySelector('[data-rok]').oninput = sync;
   el.querySelector('[data-rbk]').onclick = async () => { if (await downloadBackup()) { backed = true; el.querySelector('[data-rbkok]').textContent = '✓ sauvegarde téléchargée'; sync(); } };
   el.querySelector('[data-rgo]').onclick = async () => {

@@ -90,3 +90,16 @@ test('remise à zéro avec les comptes livreurs et clients (clés étrangères r
   assert.equal((await call('GET', '/api/me', null, courier)).status, 401, 'livreur supprimé : déconnecté');
   assert.equal((await call('GET', '/api/me', null, admin)).status, 200);
 });
+
+test('remise à zéro : garder les livreurs choisis', async () => {
+  const h = await hashPassword('x', 's', 1000), t = Date.now();
+  const mk = (phone, name) => { const id = db.prepare("INSERT INTO users (phone, name, role, pass_hash, pass_salt, status, created_at) VALUES (?,?, 'courier', ?, 's', 'active', ?)").run(phone, name, h, t).lastInsertRowid; db.prepare('INSERT INTO couriers (user_id, vehicle, validated_at) VALUES (?,?,?)').run(id, 'velo', t); return Number(id); };
+  const keepId = mk('+261399999991', 'Mbola'), oldId = mk('+261399999999', 'Ancien test');
+  const p = (await call('GET', `/api/admin/reset/preview?couriers=1&keep=${keepId}`, null, admin)).data;
+  assert.deepEqual(p.accounts.couriers.map((u) => u.id), [oldId]);
+  const r = await call('POST', '/api/admin/reset', { password: 'admin123', confirm: 'EFFACER', couriers: true, keep_couriers: [keepId] }, admin);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.deleted_couriers, 1);
+  assert.ok(db.prepare('SELECT 1 FROM users WHERE id = ?').get(keepId));
+  assert.ok(!db.prepare('SELECT 1 FROM users WHERE id = ?').get(oldId));
+});
