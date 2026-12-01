@@ -83,6 +83,7 @@ export const staffPerms = (u) => (u.role !== 'admin' ? [] : STAFF_ROLES[u.perms]
 const STAFF_RULES = [
   [/^\/api\/admin\/(settings|zones|promos|sms-|merchants|tsena|sync-log|audit|export|staff|centralia)/, 'system'],
   [/^POST \/api\/admin\/users$|^\S+ \/api\/admin\/users\/\d+\/password$/, 'system'],
+  [/^DELETE \/api\/admin\/couriers\/\d+$/, 'system'],
   [/^\S+ \/api\/admin\/(cash|vendors|transactions)|\/settle$|\/payment$/, 'cash'],
   [/^GET \/api\/admin\/support\/unread$/, null],
   [/^\S+ \/api\/admin\/support/, 'support'],
@@ -897,6 +898,36 @@ async function adminLive(ctx, env) {
   return json({ couriers, deliveries, sos, axes, trails, trips, parcels: await liveShipments(env), feed: await liveFeed(env), server_time: now() });
 }
 
+// Suppression d'un livreur. Refusée s'il a des colis en cours ou de l'argent pas encore remis.
+// Sans historique : supprimé pour de bon. Avec historique (colis livrés, remises…) : archivé — compte fermé,
+// numéro libéré, retiré des listes et du planning — pour que les rapports et la comptabilité restent justes.
+async function adminDeleteCourier(ctx, env) {
+  const id = int(ctx.params.id, { name: 'Livreur' });
+  const u = await one(env, "SELECT id, name, phone, role FROM users WHERE id = ?", id) || fail(404, 'not_found', 'Compte introuvable');
+  if (u.role !== 'courier') fail(400, 'invalid', 'Seuls les comptes livreurs peuvent être supprimés ici');
+  const busy = await one(env, `SELECT COUNT(*) AS n FROM shipments WHERE status IN ('pending','assigned','picked_up') AND (courier_id = ?1 OR pickup_courier_id = ?1 OR delivery_courier_id = ?1)`, id);
+  if (busy?.n) fail(409, 'courier_busy', `${u.name} a encore ${busy.n} colis en cours. Réattribuez-les d'abord.`);
+  const cash = await one(env, `SELECT COUNT(*) AS n, COALESCE(SUM(collected - COALESCE(courier_share, 0)), 0) AS amt FROM shipments
+    WHERE courier_id = ? AND status IN ('delivered','refused') AND cash_settled_at IS NULL AND COALESCE(collected, 0) > COALESCE(courier_share, 0)`, id);
+  if (cash?.amt > 0) fail(409, 'courier_cash', `${u.name} doit encore remettre ${cash.amt} Ar (${cash.n} colis). Enregistrez la remise d'abord.`);
+  const have = new Set((await all(env, "SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name));
+  const cleanup = ['sessions', 'push_subs', 'courier_axes', 'favorites', 'payout_accounts'].filter((t) => have.has(t))
+    .map((t) => q(env, `DELETE FROM "${t}" WHERE ${t === 'courier_axes' ? 'courier_id' : 'user_id'} = ?`, id));
+  let mode = 'deleted';
+  try {
+    await env.DB.batch([...cleanup, ...(have.has('audit') ? [q(env, 'UPDATE audit SET user_id = NULL WHERE user_id = ?', id)] : []),
+      q(env, 'DELETE FROM couriers WHERE user_id = ?', id), q(env, 'DELETE FROM users WHERE id = ?', id)]);
+  } catch (e) {
+    if (!/FOREIGN KEY|constraint/i.test(String(e?.message || e))) throw e;
+    mode = 'archived'; // il a un historique : on ferme le compte sans casser les rapports
+    await env.DB.batch([...cleanup,
+      q(env, "UPDATE users SET status = 'rejected', phone = ? WHERE id = ?", `supprime:${id}:${u.phone}`, id),
+      q(env, 'UPDATE couriers SET available = 0, lat = NULL, lng = NULL, gps_key = NULL WHERE user_id = ?', id)]);
+  }
+  await audit(env, ctx, 'admin_courier_delete', { id, name: u.name, mode });
+  return json({ ok: true, mode });
+}
+
 async function adminUsers(ctx, env) {
   const p = ctx.url.searchParams;
   const role = ['client', 'courier', 'admin'].includes(p.get('role')) ? p.get('role') : null;
@@ -908,6 +939,7 @@ async function adminUsers(ctx, env) {
       (SELECT COUNT(*) FROM deliveries d WHERE (d.client_id = u.id OR d.courier_id = u.id) AND d.status='delivered') AS delivered
     FROM users u LEFT JOIN couriers c ON c.user_id = u.id WHERE 1=1`;
   const args = [];
+  sql += " AND u.phone NOT LIKE 'supprime:%'"; // livreurs supprimés (archivés)
   if (role) { sql += ' AND u.role = ?'; args.push(role); }
   if (status) { sql += ' AND u.status = ?'; args.push(status); }
   if (search) { sql += ' AND (u.name LIKE ? OR u.phone LIKE ? OR u.email LIKE ?)'; args.push(`%${search}%`, `%${search}%`, `%${search}%`); }
@@ -1519,6 +1551,7 @@ route('GET', '/api/admin/stats', ['admin'], adminStats);
 route('GET', '/api/admin/live', ['admin'], adminLive);
 route('GET', '/api/admin/users', ['admin'], adminUsers);
 route('POST', '/api/admin/users', ['admin'], adminCreateUser);
+route('DELETE', '/api/admin/couriers/:id', ['admin'], adminDeleteCourier);
 route('GET', '/api/admin/staff', ['admin'], adminStaff);
 route('PATCH', '/api/admin/staff/:id', ['admin'], adminStaffRole);
 route('POST', '/api/admin/users/:id/status', ['admin'], adminSetStatus);

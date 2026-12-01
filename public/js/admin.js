@@ -798,7 +798,7 @@ async function usersView(role) {
         ${u.status === 'pending' ? `<button class="btn sm danger" data-act="ustatus" data-id="${u.id}" data-s="rejected">Refuser</button>` : ''}
         ${u.status === 'active' ? `<button class="btn sm danger" data-act="ustatus" data-id="${u.id}" data-s="suspended">Suspendre</button>` : ''}
         ${isC && u.status === 'active' ? `<button class="btn sm" data-act="planning" data-id="${u.id}" data-name="${esc(u.name)}" data-veh="${u.vehicle || 'velo'}" title="Axes & horaires">🧭 Axes</button><button class="btn sm" data-act="tx" data-id="${u.id}" data-name="${esc(u.name)}" title="Opération">💰</button><button class="btn sm ${u.gps_on ? '' : 'ghost'}" data-act="gpsperm" data-id="${u.id}" data-name="${esc(u.name)}" title="GPS permanent (application fermée)">📡${u.gps_on ? (u.gps_seen > Date.now() - 600e3 ? ' 🟢' : ' ⚪') : ''}</button>` : ''}
-        <button class="btn sm ghost" data-act="uedit" data-id="${u.id}" data-name="${esc(u.name)}" data-phone="${esc(u.phone)}" data-email="${esc(u.email || '')}" title="Modifier le nom, le téléphone ou l'e-mail">✏️</button><button class="btn sm ghost" data-act="pwreset" data-id="${u.id}" data-name="${esc(u.name)}" title="Nouveau mot de passe">🔑</button></td></tr>`).join('') || '<tr><td colspan="11" class="muted">Aucun</td></tr>'}
+        <button class="btn sm ghost" data-act="uedit" data-id="${u.id}" data-name="${esc(u.name)}" data-phone="${esc(u.phone)}" data-email="${esc(u.email || '')}" title="Modifier le nom, le téléphone ou l'e-mail">✏️</button><button class="btn sm ghost" data-act="pwreset" data-id="${u.id}" data-name="${esc(u.name)}" title="Nouveau mot de passe">🔑</button>${isC ? `<button class="btn sm ghost" data-act="cdel" data-id="${u.id}" data-name="${esc(u.name)}" title="Supprimer ce livreur">🗑️</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11" class="muted">Aucun</td></tr>'}
     </tbody></table></div>`;
 }
 
@@ -1090,6 +1090,13 @@ const actions = {
       e.preventDefault();
       try { await api('POST', `/api/admin/users/${el.dataset.id}/profile`, Object.fromEntries(new FormData(e.target))); m.close(); toast('Enregistré', 'ok'); show(); } catch (err) { toastErr(err); }
     };
+  },
+  cdel: async (el) => {
+    if (!(await confirmBox(`Supprimer le livreur ${el.dataset.name} ? Il ne pourra plus se connecter et disparaît des listes et du planning. S'il a déjà livré, son historique reste dans les rapports.`, 'Supprimer', true))) return;
+    try {
+      const r = await api('DELETE', `/api/admin/couriers/${el.dataset.id}`);
+      toast(r.mode === 'archived' ? `${el.dataset.name} supprimé (historique gardé dans les rapports)` : `${el.dataset.name} supprimé`, 'ok'); show();
+    } catch (e) { toastErr(e); }
   },
   pwreset: async (el) => {
     const pw = await promptBox(`Nouveau mot de passe — ${el.dataset.name}`, { label: 'Mot de passe provisoire (6 caractères min.)', value: Math.random().toString(36).slice(2, 10) });
