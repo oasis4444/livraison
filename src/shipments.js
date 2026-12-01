@@ -1328,8 +1328,12 @@ async function adminList(ctx, env) {
   let sql = `${SHIP_SQL} WHERE 1=1`;
   const st = p.get('status');
   if (st === 'open') sql += " AND s.status IN ('pending','assigned','picked_up')";
+  else if (st === 'moving') sql += " AND s.status IN ('assigned','picked_up')"; // « En cours » du tableau de bord
+  else if (st === 'cash') sql += " AND s.status IN ('delivered','refused') AND s.cash_settled_at IS NULL AND COALESCE(s.collected, 0) > 0"; // argent chez les livreurs
   else if (st === 'return') sql += " AND s.status IN ('refused','cancelled') AND s.picked_at IS NOT NULL AND s.returned_at IS NULL";
   else if (st) { sql += ' AND s.status = ?'; args.push(st); }
+  // « Aujourd'hui » (heure de Madagascar) : colis terminés depuis minuit
+  if (p.get('day') === 'today') { const d0 = new Date(); d0.setUTCHours(-3, 0, 0, 0); let t0 = d0.getTime(); if (t0 > Date.now()) t0 -= 864e5; sql += ' AND s.done_at >= ?'; args.push(t0); }
   // Livreur : celui qui récupère, celui qui livre, ou le livreur actuel ; « none » = sans livreur.
   if (p.get('courier_id') === 'none') sql += ' AND s.courier_id IS NULL';
   else if (p.get('courier_id')) { const c = Number(p.get('courier_id')); sql += ' AND (s.courier_id = ? OR s.pickup_courier_id = ? OR s.delivery_courier_id = ?)'; args.push(c, c, c); }

@@ -155,3 +155,11 @@
 .ax-board .tbl select.input { min-width: 170px; }
 .ax-board .tbl td { vertical-align: middle; }
 .ax-board .chips { flex-wrap: nowrap; }
+
+/* Cases cliquables du tableau de bord */
+.kpi-go { position: relative; text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; transition: transform .12s, box-shadow .12s, border-color .12s; }
+.kpi-go:hover, .kpi-go:focus-visible { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(18, 52, 77, .12); border-color: var(--primary, #1d6fb8); outline: none; }
+.kpi-go .kpi-arrow { position: absolute; right: 16px; bottom: 14px; font-size: 1.6rem; line-height: 1; color: var(--muted, #94a3b8); transition: transform .12s, color .12s; }
+.kpi-go:hover .kpi-arrow { transform: translateX(3px); color: var(--primary, #1d6fb8); }
+.chip-x { border: 1px solid var(--line, #dbe3ea); background: #fff; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: .85rem; cursor: pointer; }
+.chip-x:hover { border-color: var(--red, #dc2626); }

@@ -155,7 +155,10 @@ async function show() {
 }
 
 // ---------------------------------------------------------------- vues
-const kpi = (l, v, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+// Case du tableau de bord ; go = { st, day } ouvre la liste des colis filtrée, ou go = '#vue' ouvre une rubrique.
+const kpi = (l, v, cls = '', go = null) => go
+  ? `<button type="button" class="kpi kpi-go ${cls}" data-act="kgo" ${typeof go === 'string' ? `data-v="${go}"` : `data-st="${go.st}" data-day="${go.day || ''}"`} title="Voir le détail"><div class="l">${l}</div><div class="v">${v}</div><span class="kpi-arrow">›</span></button>`
+  : `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
 function bars(series, key, fmt = (v) => v) {
   const max = Math.max(1, ...series.map((s) => s[key] || 0));
   return `<div class="bars">${series.map((s) => `<div class="b" style="height:${((s[key] || 0) / max) * 100}%" title="${esc(s.label)} : ${fmt(s[key] || 0)}"><span>${s[key] ? fmt(s[key]) : ''}</span></div>`).join('')}</div>
@@ -327,9 +330,9 @@ const VIEWS = {
         ${holds.cash.map((c) => `<div class="ad-hold-row"><span class="ad-hold-h cash">${c.hours} h</span><div class="grow"><b>${esc(c.name)}</b> garde <b>${ar(c.cash)}</b> sans les remettre<div class="tiny muted">${c.parcels} colis · depuis ${dt(c.since)}</div></div>
           <a class="btn sm primary" href="#cash">Encaisser</a>${c.phone ? `<a class="btn sm" href="tel:${esc(c.phone)}">📞</a>` : ''}</div>`).join('')}</div>` : ''}
       <h3>📦 Colis du centre</h3><div class="kpis">
-        ${kpi('Colis livrés aujourd\'hui', s.parcels.delivered_today || 0)}${kpi('Frais encaissés aujourd\'hui', ar(s.parcels.fees_today))}
-        ${kpi('En cours', s.parcels.open || 0)}${kpi('À programmer', s.parcels.pending || 0, s.parcels.pending ? 'alert' : '')}
-        ${kpi('Argent chez les livreurs', ar(s.parcels.cash_with_couriers))}${kpi('À rendre aux expéditeurs', s.parcels.to_return || 0)}</div>
+        ${kpi('Colis livrés aujourd\'hui', s.parcels.delivered_today || 0, '', { st: 'delivered', day: 'today' })}${kpi('Frais encaissés aujourd\'hui', ar(s.parcels.fees_today), '', { st: 'delivered', day: 'today' })}
+        ${kpi('En cours', s.parcels.open || 0, '', { st: 'moving' })}${kpi('À programmer', s.parcels.pending || 0, s.parcels.pending ? 'alert' : '', { st: 'pending' })}
+        ${kpi('Argent chez les livreurs', ar(s.parcels.cash_with_couriers), '', { st: 'cash' })}${kpi('À rendre aux expéditeurs', s.parcels.to_return || 0, '', { st: 'return' })}</div>
       ${ops ? `<div class="panel" style="margin:10px 0"><div class="row between"><h3>🚦 Livraisons du jour par livreur</h3><a class="btn sm primary" href="#ops">Ouvrir le suivi (carte + filtres) →</a></div>
         <div class="row wrap small" style="gap:14px;margin:4px 0 8px">⚠️ À valider <b>${og('review')}</b> · 📥 À répartir <b>${og('todo')}</b> · 🟢 À récupérer <b>${og('pickup')}</b> · 🏢 Au centre <b>${og('centre')}</b> · 🟠 En livraison <b>${og('delivery')}</b></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Livreur</th><th>Récupérés</th><th>Livrés</th><th>Valeur livrée</th><th>Frais</th><th>Part centre</th><th>Part livreur</th><th>Réglé ?</th></tr></thead><tbody>
@@ -337,15 +340,15 @@ const VIEWS = {
           <td>${ar(c.stats.delivered_value || 0)}</td><td>${ar(c.stats.fees || 0)}</td><td>${ar(c.stats.centre_share || 0)}</td><td>${ar(c.stats.courier_share || 0)}</td>
           <td>${c.stats.unpaid ? `<span style="color:var(--orange)">❌ ${c.stats.unpaid} non réglé(s)</span>` : '✅ Payé'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Aucune activité aujourd\'hui.</td></tr>'}</tbody></table></div></div>` : ''}
       <h3>🛵 Courses express</h3><div class="kpis">
-        ${kpi('Livraisons aujourd\'hui', `${s.today.delivered || 0} <span class="small muted">/ ${s.today.created || 0}</span>`)}
+        ${kpi('Livraisons aujourd\'hui', `${s.today.delivered || 0} <span class="small muted">/ ${s.today.created || 0}</span>`, '', 'deliveries')}
         ${kpi('Chiffre d\'affaires du jour', ar(s.today.revenue))}
         ${kpi('Commissions du jour', ar(s.today.commission))}
-        ${kpi('En cours', `${(s.active.open || 0) + (s.active.assigned || 0) + (s.active.picked_up || 0)} <span class="small muted">(${s.active.open || 0} en attente)</span>`)}
-        ${kpi('Livreurs en service', s.couriers.online || 0)}
-        ${kpi('Livreurs à valider', s.users.pending || 0, s.users.pending ? 'alert' : '')}
-        ${kpi('Réclamations ouvertes', `${s.complaints.open || 0}${s.complaints.sos ? ` <span class="small" style="color:var(--red)">dont ${s.complaints.sos} SOS</span>` : ''}`, s.complaints.sos ? 'alert' : '')}
-        ${kpi('Dû par les livreurs', ar(s.money.owed_by_couriers))}
-        ${kpi('Clients / Livreurs', `${s.users.clients || 0} / ${s.users.couriers || 0}`)}
+        ${kpi('En cours', `${(s.active.open || 0) + (s.active.assigned || 0) + (s.active.picked_up || 0)} <span class="small muted">(${s.active.open || 0} en attente)</span>`, '', 'deliveries')}
+        ${kpi('Livreurs en service', s.couriers.online || 0, '', 'live')}
+        ${kpi('Livreurs à valider', s.users.pending || 0, s.users.pending ? 'alert' : '', 'couriers')}
+        ${kpi('Réclamations ouvertes', `${s.complaints.open || 0}${s.complaints.sos ? ` <span class="small" style="color:var(--red)">dont ${s.complaints.sos} SOS</span>` : ''}`, s.complaints.sos ? 'alert' : '', 'complaints')}
+        ${kpi('Dû par les livreurs', ar(s.money.owed_by_couriers), '', 'payments')}
+        ${kpi('Clients / Livreurs', `${s.users.clients || 0} / ${s.users.couriers || 0}`, '', 'clients')}
       </div>
       <div class="grid2">
         <div class="panel"><div class="row between"><h3>Livraisons réussies — 14 jours</h3><a href="#reports" class="small">Rapports →</a></div>${bars(rep.series, 'delivered')}
@@ -655,9 +658,9 @@ const VIEWS = {
   },
 
   async parcels() {
-    const st = sessionStorage.getItem('adm_pst') ?? 'open', qv = sessionStorage.getItem('adm_pq') || '', cv = sessionStorage.getItem('adm_pc') || '', pv = sessionStorage.getItem('adm_pp') || '';
+    const day = sessionStorage.getItem('adm_pday') || '', st = sessionStorage.getItem('adm_pst') ?? 'open', qv = sessionStorage.getItem('adm_pq') || '', cv = sessionStorage.getItem('adm_pc') || '', pv = sessionStorage.getItem('adm_pp') || '';
     const [r, cs] = await Promise.all([
-      api('GET', `/api/admin/shipments?status=${st}&q=${encodeURIComponent(qv)}&courier_id=${cv}&paid=${pv}`),
+      api('GET', `/api/admin/shipments?status=${st}&day=${day}&q=${encodeURIComponent(qv)}&courier_id=${cv}&paid=${pv}`),
       api('GET', '/api/admin/users?role=courier&status=active')]);
     // Sobre : texte foncé, un seul repère de couleur par information (point ou trait), pas de fonds colorés.
     const ok = (b, yes, no) => `<span class="pt ${b ? 'ok' : 'no'}">${b ? yes : no}</span>`;
@@ -684,11 +687,11 @@ const VIEWS = {
       share: rows.reduce((a, x) => a + (x.shares && (!cv || x.delivery_courier?.id === +cv || x.courier?.id === +cv) ? x.shares.courier : 0), 0),
       unpaid: rows.filter((x) => ['delivered', 'refused'].includes(x.status) && x.shares && !x.shares.paid).length, late: rows.filter((x) => x.late).length };
     main.innerHTML = head('Colis (centre)', `<button class="btn sm primary" data-act="newparcel">＋ Colis</button><button class="btn sm" data-act="importparcels">Importer (Excel)</button><a class="btn sm" href="#" data-act="pexport">Exporter (Excel)</a>`) + `
-      <div class="filters"><select class="input" data-pf="status">${[['open', 'En cours'], ['pending', 'À programmer'], ['assigned', 'Programmés'], ['picked_up', 'Récupérés'], ['return', 'À rendre'], ['delivered', 'Livrés'], ['refused', 'Refusés'], ['cancelled', 'Annulés'], ['', 'Tous']].map(([v, l]) => `<option value="${v}" ${st === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div class="filters"><select class="input" data-pf="status">${[['open', 'En cours (tous)'], ['moving', 'En route (programmés + récupérés)'], ['pending', 'À programmer'], ['cash', 'Argent chez les livreurs'], ['assigned', 'Programmés'], ['picked_up', 'Récupérés'], ['return', 'À rendre'], ['delivered', 'Livrés'], ['refused', 'Refusés'], ['cancelled', 'Annulés'], ['', 'Tous']].map(([v, l]) => `<option value="${v}" ${st === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select class="input" data-pf="courier"><option value="">Tous les livreurs</option><option value="none" ${cv === 'none' ? 'selected' : ''}>Sans livreur</option>${cs.users.map((u) => `<option value="${u.id}" ${cv === String(u.id) ? 'selected' : ''}>${vehIcon(u.vehicle)} ${esc(u.name)}</option>`).join('')}</select>
         <select class="input" data-pf="paid">${[['', 'Payé ou non'], ['unpaid', 'Non réglés'], ['paid', 'Tout réglé']].map(([v, l]) => `<option value="${v}" ${pv === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input class="input" data-pf="q" placeholder="Rechercher : réf., nom, téléphone, adresse" value="${esc(qv)}"><button class="hidden" data-act="pfilter">Filtrer</button></div>
-      <div class="pc-sum"><span><b>${tot.n}</b> colis</span>${tot.late ? `<span class="pc-late-n"><b>${tot.late}</b> en retard</span>` : ''}<span>Valeur livrée <b>${ar(tot.value)}</b></span><span>Frais <b>${ar(tot.fees)}</b></span>${cv && cv !== 'none' ? `<span>Part du livreur <b>${ar(tot.share)}</b></span>` : ''}<span>${tot.unpaid ? `<span class="pt no">${tot.unpaid} livraison(s) non payée(s)</span>` : '<span class="pt ok">Livraisons payées</span>'}</span></div>
+      <div class="pc-sum">${day === 'today' ? '<button class="chip-x" data-act="pday" title="Voir tous les jours">📅 Aujourd\'hui ✕</button>' : ''}<span><b>${tot.n}</b> colis</span>${tot.late ? `<span class="pc-late-n"><b>${tot.late}</b> en retard</span>` : ''}<span>Valeur livrée <b>${ar(tot.value)}</b></span><span>Frais <b>${ar(tot.fees)}</b></span>${cv && cv !== 'none' ? `<span>Part du livreur <b>${ar(tot.share)}</b></span>` : ''}<span>${tot.unpaid ? `<span class="pt no">${tot.unpaid} livraison(s) non payée(s)</span>` : '<span class="pt ok">Livraisons payées</span>'}</span></div>
       <div class="tbl-wrap"><table class="tbl pc-tbl"><thead><tr><th>Colis</th><th>Expéditeur · récupération</th><th>Destinataire · livraison</th><th>Livreurs</th><th class="num">Valeur · frais</th><th>Argent</th><th>Statut</th></tr></thead><tbody>
       ${rows.map((x) => `<tr class="click ${x.late ? 'late' : ''}" data-act="parcel" data-id="${x.id}" data-ref="${esc(x.ref)}">
         <td><div class="pc-ref">${esc(x.ref)}</div><div class="pc-meta">${dt(x.created_at)}</div><div class="pc-tags">${x.category ? `<span>${esc(x.category)}</span>` : ''}${x.fragile ? '<span>fragile</span>' : ''}${x.express ? '<span>express</span>' : ''}${x.province ? '<span>province</span>' : ''}${x.external_ref ? `<span title="N° de commande">${esc(x.external_ref)}</span>` : ''}</div></td>
@@ -982,6 +985,14 @@ async function downloadCsv(type, from) {
 // ---------------------------------------------------------------- actions
 const actions = {
   nav: (el) => { location.hash = el.dataset.v; },
+  // Case cliquable du tableau de bord : ouvre la rubrique, ou la liste des colis déjà filtrée
+  kgo: (el) => {
+    if (el.dataset.v) { location.hash = el.dataset.v; return; }
+    sessionStorage.setItem('adm_pst', el.dataset.st); sessionStorage.setItem('adm_pday', el.dataset.day || '');
+    ['adm_pq', 'adm_pc', 'adm_pp'].forEach((k) => sessionStorage.removeItem(k));
+    if (view === 'parcels') show(); else location.hash = 'parcels';
+  },
+  pday: () => { sessionStorage.removeItem('adm_pday'); show(); },
   menu: () => $('#side').classList.toggle('open'),
   notifs: () => showNotifications(),
   profile: () => profileForm(),
