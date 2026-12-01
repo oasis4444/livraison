@@ -1,10 +1,27 @@
 // Tableau de bord Administrateur.
 import {
   state, t, api, esc, $, $$, bind, toast, toastErr, modal, confirmBox, promptBox, ar, km, dt, time, initials, stars, statusPill, phoneFmt,
-  makeMap, icons, upsertMarker, pruneMarkers, every, hm, startNotifications, showNotifications, profileForm, chatHtml, TANA, bikeRoute, vehIcon, geocode, setNotifOpener, chatPanel, logout,
+  makeMap, icons, upsertMarker, pruneMarkers, every, hm, startNotifications, showNotifications, profileForm, chatHtml, TANA, bikeRoute, haversine, vehIcon, geocode, setNotifOpener, chatPanel, logout,
   chatBubble,
 } from './core.js';
 import { c, shipPill, sendForm, shipDetail, importForm, templateCsv, courierTripsEditor } from './colis.js';
+
+// Trait livreur → destination sur la carte en direct : il suit les rues (itinéraire vélo/moto) au lieu d'une ligne droite.
+// Recalculé seulement si le livreur a bougé de plus de 150 m ou si la destination change ; en attendant, l'ancien tracé reste.
+function roadLink(map, store, id, from, to, color, vehicle) {
+  const cur = store[id];
+  const near = (a, b, m) => a && b && haversine(a[0], a[1], b[0], b[1]) * 1000 < m;
+  if (cur && near(cur.from, from, 150) && near(cur.to, to, 20)) return;
+  if (cur?.busy) return;
+  const line = cur?.line || L.polyline([from, to], { color, weight: 2, dashArray: '4 6', opacity: .6, interactive: false }).addTo(map);
+  store[id] = { line, from, to, busy: true };
+  bikeRoute(from, to, vehicle).then((r) => {
+    if (store[id]?.line !== line) return; // retiré entre-temps
+    line.setLatLngs(r.coords);
+    line.setStyle(r.approx ? { weight: 2, dashArray: '4 6', opacity: .6 } : { weight: 4, dashArray: null, opacity: .85, lineCap: 'round', lineJoin: 'round' });
+    store[id].busy = false;
+  }).catch(() => { if (store[id]) store[id].busy = false; });
+}
 
 let root, main, view = location.hash.replace('#', '') || 'dash', liveTimer = null, liveMap = null, counts = {};
 const liveMk = {};
@@ -231,13 +248,13 @@ const VIEWS = {
       for (const [k] of OPS_STEPS) { opsF.step = k; const n = data.parcels.filter(match).length; const el = $(`[data-cnt="${k}"]`); if (el) el.textContent = n || ''; }
       opsF.step = save;
       $('[data-ops-info]').textContent = `${ps.length} colis · mis à jour ${time(data.server_time)}`;
-      const keep = new Set(), pos = {};
+      const keep = new Set(), pos = {}, vehOf = {};
       for (const c of data.couriers) {
         if (opsF.courier && opsF.courier !== String(c.id)) continue;
         if (c.lat == null) continue;
         const stale = data.server_time - (c.last_seen || 0) > 2 * 60e3;
         if (!c.online && stale && !ps.some((p) => p.courier_id === c.id)) continue;
-        pos[c.id] = [c.lat, c.lng]; keep.add('c' + c.id);
+        pos[c.id] = [c.lat, c.lng]; vehOf[c.id] = c.vehicle; keep.add('c' + c.id);
         upsertMarker(liveMap, liveMk, 'c' + c.id, [c.lat, c.lng], icons.bike(stale ? 'stale' : ps.some((p) => p.courier_id === c.id && opsGroup(p) !== 'done') ? 'busy' : '', c.name.split(' ')[0], c.vehicle), { refreshIcon: true, zIndexOffset: 1000 })
           ?.bindTooltip(`<b>${esc(c.name)}</b> · ${vehIcon(c.vehicle)} · 📞 ${esc(phoneFmt(c.phone))}<br>${c.run ? `🚀 en tournée → ${esc(c.run.to)}` : c.online ? 'Disponible' : 'Hors ligne'}${stale ? ' · ⚠ GPS ancien' : ''}`)
           .off('click').on('click', () => { opsF.courier = String(c.id); sessionStorage.setItem('ops_c', opsF.courier); $('[data-oc]').value = opsF.courier; draw(); });
@@ -255,12 +272,10 @@ const VIEWS = {
           .off('click').on('click', () => parcelDetail(p.id));
         if (p.courier_id && pos[p.courier_id]) {
           keepL.add(p.id);
-          const ll = [pos[p.courier_id], t];
-          if (!lines[p.id]) lines[p.id] = L.polyline(ll, { color: toPickup ? '#1a6fa3' : '#e8890c', weight: 2, dashArray: '4 6', opacity: .8, interactive: false }).addTo(liveMap);
-          else lines[p.id].setLatLngs(ll);
+          roadLink(liveMap, lines, p.id, pos[p.courier_id], t, toPickup ? '#1a6fa3' : '#e8890c', vehOf[p.courier_id]);
         }
       }
-      for (const id of Object.keys(lines)) if (!keepL.has(+id)) { lines[id].remove(); delete lines[id]; }
+      for (const id of Object.keys(lines)) if (!keepL.has(+id)) { lines[id].line.remove(); delete lines[id]; }
       pruneMarkers(liveMk, keep);
       if (!fitted) { const pts = [...Object.values(pos), ...ps.map((p) => p.pickup).filter(Boolean)]; if (pts.length) try { liveMap.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); fitted = true; } catch {} }
       // liste
@@ -366,12 +381,12 @@ const VIEWS = {
       if (!liveMap) return;
       if (!axeLayers.length && r.axes.length) axeLayers = r.axes.map((a) => L.circle([a.center_lat, a.center_lng], { radius: a.radius_km * 1000, color: a.color, weight: 1.5, fillOpacity: .04, interactive: false }).addTo(liveMap));
       const showTrails = $('[data-tr]')?.checked, showParcels = $('[data-pc]')?.checked;
-      const keep = new Set(), pos = {};
+      const keep = new Set(), pos = {}, vehOf = {};
       for (const c of r.couriers) {
         const stale = r.server_time - c.last_seen > 2 * 60e3;
         const busy = c.delivery_id || r.parcels.some((p) => p.courier_id === c.id && ['departed', 'at_pickup', 'picked_up', 'en_route', 'nearby', 'returning'].includes(p.step));
         if (!c.available && !busy && stale) continue;
-        pos[c.id] = [c.lat, c.lng];
+        pos[c.id] = [c.lat, c.lng]; vehOf[c.id] = c.vehicle;
         keep.add('c' + c.id);
         upsertMarker(liveMap, liveMk, 'c' + c.id, [c.lat, c.lng], icons.bike(stale ? 'stale' : busy ? 'busy' : '', c.name.split(' ')[0], c.vehicle, colorOf(c.id)), { refreshIcon: true, zIndexOffset: 1000 })
           ?.bindTooltip(`<b>${esc(c.name)}</b> · ${esc(phoneFmt(c.phone))}<br>${c.delivery_id ? `Course #${c.delivery_id}` : busy ? 'Colis en cours' : 'Disponible'}${c.axe ? ` · 🧭 ${esc(c.axe)}` : ''}<br>${stale ? '⚠ GPS perdu — ' : ''}Vu à ${time(c.last_seen)}`)
@@ -389,7 +404,11 @@ const VIEWS = {
       for (const t of r.trips || []) {
         tk.add(String(t.id));
         const tip = `<b>${esc(t.courier)}</b> · ${time(t.depart_at)}<br>${esc(t.from.address)} → ${esc(t.to.address)}<br>${t.load}/${t.capacity} colis`;
-        if (!tripLayers[t.id]) tripLayers[t.id] = L.polyline(t.route, { color: colorOf(t.courier_id), weight: 3, dashArray: '2 8', opacity: .9 }).bindTooltip(tip, { sticky: true }).addTo(liveMap);
+        if (!tripLayers[t.id]) {
+          const tl = tripLayers[t.id] = L.polyline(t.route, { color: colorOf(t.courier_id), weight: 3, dashArray: '2 8', opacity: .9 }).bindTooltip(tip, { sticky: true }).addTo(liveMap);
+          // trajet enregistré en ligne droite (2 points) : on le redessine en suivant les rues
+          if (t.route?.length === 2) bikeRoute(t.route[0], t.route[1], vehOf[t.courier_id]).then((r) => { if (!r.approx) tl.setLatLngs(r.coords); }).catch(() => {});
+        }
       }
       for (const id of Object.keys(tripLayers)) if (!tk.has(id)) { tripLayers[id].remove(); delete tripLayers[id]; }
       // colis : point de récupération / livraison + liaison avec le livreur
@@ -404,12 +423,10 @@ const VIEWS = {
           .off('click').on('click', () => parcelDetail(p.id));
         if (p.courier_id && pos[p.courier_id] && p.step !== 'scheduled') {
           keepLinks.add(p.id);
-          const ll = [pos[p.courier_id], target];
-          if (!links[p.id]) links[p.id] = L.polyline(ll, { color: toPickup ? '#1a6fa3' : '#e8890c', weight: 2, dashArray: '6 6', opacity: .8, interactive: false }).addTo(liveMap);
-          else links[p.id].setLatLngs(ll);
+          roadLink(liveMap, links, p.id, pos[p.courier_id], target, toPickup ? '#1a6fa3' : '#e8890c', vehOf[p.courier_id]);
         }
       }
-      for (const id of Object.keys(links)) if (!keepLinks.has(Number(id))) { links[id].remove(); delete links[id]; }
+      for (const id of Object.keys(links)) if (!keepLinks.has(Number(id))) { links[id].line.remove(); delete links[id]; }
       for (const d of r.deliveries.filter((x) => x.status === 'open')) {
         keep.add('d' + d.id);
         upsertMarker(liveMap, liveMk, 'd' + d.id, [d.pickup_lat, d.pickup_lng], icons.req(`#${d.id} · ${(d.proposed_price / 1000).toFixed(1)}k`), { refreshIcon: true })?.off('click').on('click', () => deliveryDetail(d.id));
