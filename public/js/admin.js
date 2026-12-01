@@ -798,7 +798,7 @@ async function usersView(role) {
         ${u.status === 'pending' ? `<button class="btn sm danger" data-act="ustatus" data-id="${u.id}" data-s="rejected">Refuser</button>` : ''}
         ${u.status === 'active' ? `<button class="btn sm danger" data-act="ustatus" data-id="${u.id}" data-s="suspended">Suspendre</button>` : ''}
         ${isC && u.status === 'active' ? `<button class="btn sm" data-act="planning" data-id="${u.id}" data-name="${esc(u.name)}" data-veh="${u.vehicle || 'velo'}" title="Axes & horaires">🧭 Axes</button><button class="btn sm" data-act="tx" data-id="${u.id}" data-name="${esc(u.name)}" title="Opération">💰</button><button class="btn sm ${u.gps_on ? '' : 'ghost'}" data-act="gpsperm" data-id="${u.id}" data-name="${esc(u.name)}" title="GPS permanent (application fermée)">📡${u.gps_on ? (u.gps_seen > Date.now() - 600e3 ? ' 🟢' : ' ⚪') : ''}</button>` : ''}
-        <button class="btn sm ghost" data-act="uedit" data-id="${u.id}" data-name="${esc(u.name)}" data-phone="${esc(u.phone)}" title="Modifier le nom ou le téléphone">✏️</button><button class="btn sm ghost" data-act="pwreset" data-id="${u.id}" data-name="${esc(u.name)}" title="Nouveau mot de passe">🔑</button></td></tr>`).join('') || '<tr><td colspan="11" class="muted">Aucun</td></tr>'}
+        <button class="btn sm ghost" data-act="uedit" data-id="${u.id}" data-name="${esc(u.name)}" data-phone="${esc(u.phone)}" data-email="${esc(u.email || '')}" title="Modifier le nom, le téléphone ou l'e-mail">✏️</button><button class="btn sm ghost" data-act="pwreset" data-id="${u.id}" data-name="${esc(u.name)}" title="Nouveau mot de passe">🔑</button></td></tr>`).join('') || '<tr><td colspan="11" class="muted">Aucun</td></tr>'}
     </tbody></table></div>`;
 }
 
@@ -1073,6 +1073,7 @@ const actions = {
     const m = modal(`Modifier — ${el.dataset.name}`, `<form class="stack" data-f>
       <label class="field"><span>Nom complet</span><input class="input" name="name" value="${esc(el.dataset.name)}" required minlength="2"></label>
       <label class="field"><span>Téléphone (identifiant de connexion)</span><input class="input" name="phone" type="tel" value="${esc(phoneFmt(el.dataset.phone))}" required></label>
+      <label class="field"><span>E-mail <small class="muted">(facultatif)</small></span><input class="input" name="email" type="email" value="${esc(el.dataset.email || '')}"></label>
       <p class="tiny muted" style="margin:0">Si le numéro change, la personne est déconnectée et se reconnecte avec le nouveau numéro (même mot de passe).</p>
       <button class="btn primary block">Enregistrer</button></form>`);
     m.el.querySelector('[data-f]').onsubmit = async (e) => {
@@ -1123,6 +1124,7 @@ function courierForm() {
   const m = modal('Nouveau livreur', `<div class="stack">
     <div class="row"><label class="field grow"><span>Nom complet</span><input class="input" data-v="name"></label><label class="field grow"><span>Téléphone</span><input class="input" type="tel" data-v="phone" placeholder="034 12 345 67"></label></div>
     <div class="row"><label class="field grow"><span>Numéro CIN</span><input class="input" data-v="cin"></label><label class="field grow"><span>Mot de passe provisoire</span><input class="input" data-v="password" value="${Math.random().toString(36).slice(2, 10)}"></label></div>
+    <label class="field"><span>E-mail <small class="muted">(facultatif)</small></span><input class="input" type="email" data-v="email"></label>
     <label class="field"><span>Adresse</span><input class="input" data-v="address"></label>
     <label class="field"><span>Contact d'urgence</span><input class="input" data-v="emergency_contact" placeholder="Nom + téléphone"></label>
     <label class="field"><span>Véhicule</span><select class="input" data-v="vehicle"><option value="velo">🚲 Vélo</option><option value="moto">🏍️ Moto</option></select></label>

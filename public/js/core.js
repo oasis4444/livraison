@@ -642,6 +642,7 @@ export async function profileForm() {
     ${editable ? `<h3 style="margin-top:6px">${mg ? 'Ny mombamomba ahy' : 'Mes informations'}</h3>
     <label class="field"><span>${t('name')}</span><input class="input" data-name value="${esc(u.name)}" autocomplete="name"></label>
     <label class="field"><span>${t('phone')}</span><input class="input" data-phone type="tel" value="${esc(phoneFmt(u.phone))}" autocomplete="tel"><small class="tiny muted">${mg ? 'Io no laharana iditra. Ilaina ny tenimiafina raha ovaina.' : 'C\'est aussi votre identifiant de connexion. Le mot de passe actuel est demandé pour le changer.'}</small></label>
+    <label class="field"><span>E-mail <small class="muted">(${mg ? 'tsy voatery' : 'facultatif'})</small></span><input class="input" data-email type="email" inputmode="email" value="${esc(u.email || '')}" placeholder="nom@exemple.com" autocomplete="email"></label>
     <input class="input hidden" type="password" placeholder="${t('current_password')}" data-infopw autocomplete="current-password">
     <button class="btn primary block" data-info>${t('save')}</button>` : ''}
     ${u.role === 'client' ? `<h3 style="margin-top:18px">${mg ? 'Handraisako ny volako' : 'Recevoir mes paiements'}</h3>
@@ -673,7 +674,7 @@ export async function profileForm() {
     const name = m.el.querySelector('[data-name]').value.trim(), changed = digits(ph.value) !== digits(u.phone);
     if (changed && !ipw.value) { ipw.classList.remove('hidden'); ipw.focus(); return toast(t('current_password'), 'err'); }
     try {
-      await api('PATCH', '/api/me', { name, ...(changed ? { phone: ph.value, password: ipw.value } : {}) });
+      await api('PATCH', '/api/me', { name, email: m.el.querySelector('[data-email]').value.trim(), ...(changed ? { phone: ph.value, password: ipw.value } : {}) });
       const r = await api('GET', '/api/me'); state.user = r.user;
       m.el.querySelector('[data-pname]').textContent = r.user.name; m.el.querySelector('[data-pphone]').textContent = phoneFmt(r.user.phone);
       ipw.value = ''; ipw.classList.add('hidden');
@@ -923,4 +924,27 @@ if (typeof document !== 'undefined' && document.body) {
   polish(document.body);
   new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') fixText(m.target); else m.addedNodes.forEach(polish); } })
     .observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+// ---------------------------------------------------------------- œil 👁 sur tous les mots de passe
+// Un bouton dans chaque champ mot de passe (connexion, inscription, profil, admin…) pour voir ce qu'on tape.
+const EYE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.5M6.5 6.6C3.8 8.3 2 12 2 12s3.5 7 10 7c1.8 0 3.4-.5 4.7-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
+function eyeify(root) {
+  (root.querySelectorAll ? root : document).querySelectorAll('input[type=password]:not([data-eye])').forEach((inp) => {
+    inp.dataset.eye = '1';
+    const wrap = document.createElement('span'); wrap.className = 'pw-wrap' + (inp.classList.contains('hidden') ? ' hidden' : '');
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    // le champ « mot de passe actuel » du profil est masqué/affiché via sa classe : on suit
+    new MutationObserver(() => wrap.classList.toggle('hidden', inp.classList.contains('hidden'))).observe(inp, { attributes: true, attributeFilter: ['class'] });
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pw-eye'; b.tabIndex = -1;
+    const lab = () => (inp.type === 'password' ? (state.lang === 'mg' ? 'Asehoy' : 'Afficher le mot de passe') : (state.lang === 'mg' ? 'Afeno' : 'Masquer le mot de passe'));
+    const draw = () => { b.innerHTML = inp.type === 'password' ? EYE : EYE_OFF; b.title = lab(); b.setAttribute('aria-label', lab()); b.setAttribute('aria-pressed', inp.type !== 'password'); };
+    b.onclick = () => { inp.type = inp.type === 'password' ? 'text' : 'password'; draw(); inp.focus(); };
+    draw(); wrap.appendChild(b);
+  });
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  const go = () => { eyeify(document); new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) eyeify(n.matches?.('input[type=password]') ? n.parentNode : n); }).observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
 }

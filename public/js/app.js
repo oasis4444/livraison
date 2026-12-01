@@ -230,6 +230,7 @@ function authView(mode = 'login', role = 'client') {
       <label class="field"><span>${t('phone')}</span><input class="input" name="phone" type="tel" inputmode="tel" placeholder="034 12 345 67" required autocomplete="tel"></label>
       <label class="field"><span>${t('password')}</span><input class="input" name="password" type="password" required minlength="${mode === 'register' ? 6 : 1}" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}"></label>
       ${mode === 'register' ? `
+        <label class="field"><span>E-mail <small class="muted">(${state.lang === 'mg' ? 'tsy voatery' : 'facultatif'})</small></span><input class="input" name="email" type="email" inputmode="email" placeholder="nom@exemple.com" autocomplete="email"></label>
         <label class="row small"><input type="checkbox" name="is_business"> ${t('business')}</label>
         <label class="field hidden" data-company><span>${t('company')}</span><input class="input" name="company"></label>
         <div class="card" style="background:var(--bg);border:0" data-terms-sum><span class="small muted">…</span></div>

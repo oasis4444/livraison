@@ -405,3 +405,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .wh-who { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding-top: 8px; margin-top: 8px; border-top: 1px solid rgba(14, 53, 82, .12); font-size: .9rem; }
 .wh-who > span:first-child { opacity: .7; }
 .wh-who small { opacity: .7; font-weight: 600; }
+
+/* Œil 👁 pour afficher / masquer le mot de passe */
+.pw-wrap { position: relative; display: block; width: 100%; }
+.pw-wrap.hidden { display: none; }
+.pw-wrap > .input { width: 100%; padding-right: 46px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; background: transparent; cursor: pointer; border-radius: 8px; line-height: 0; color: var(--muted, #64748b); display: grid; place-items: center; }
+.pw-eye:hover, .pw-eye:focus-visible, .pw-eye[aria-pressed=true] { color: var(--primary, #1d6fb8); background: rgba(0,0,0,.05); }

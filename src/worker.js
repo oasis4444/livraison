@@ -68,7 +68,7 @@ async function authenticate(req, env) {
   return row;
 }
 
-const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, status: u.status, lang: u.lang, is_business: !!u.is_business, company: u.company,
+const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, email: u.email || null, role: u.role, status: u.status, lang: u.lang, is_business: !!u.is_business, company: u.company,
   ...(u.role === 'admin' ? { staff: u.perms || 'admin', perms: staffPerms(u) } : {}) });
 
 // ---------------------------------------------------------------- équipe de l'administration : rôles
@@ -110,6 +110,21 @@ async function createSession(env, user) {
 
 export const iterations = (env) => Number(env.PBKDF2_ITER || 10000);
 
+// E-mail facultatif (création de compte, profil, livreurs). Colonne ajoutée au premier usage :
+// le déploiement par git push n'applique pas les migrations D1.
+let emailCol = false;
+export async function ensureEmailColumn(env) {
+  if (emailCol) return;
+  try { await run(env, 'ALTER TABLE users ADD COLUMN email TEXT'); } catch (e) { if (!/duplicate column/i.test(String(e?.message || e))) throw e; }
+  emailCol = true;
+}
+export function emailOf(v) {
+  const e = String(v ?? '').trim().toLowerCase();
+  if (!e) return null;
+  if (e.length > 120 || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(e)) fail(400, 'invalid_email', 'Adresse e-mail invalide');
+  return e;
+}
+
 async function register(ctx, env) {
   const b = ctx.body;
   if (b.role === 'courier') fail(403, 'courier_by_admin', 'Les comptes livreurs sont créés par l\'administration Alefa. Contactez-nous.');
@@ -118,6 +133,7 @@ async function register(ctx, env) {
   const name = str(b.name, { min: 2, max: 80, name: 'Nom' });
   const password = str(b.password, { min: 6, max: 128, name: 'Mot de passe (6 caractères min.)' });
   if (await one(env, 'SELECT id FROM users WHERE phone = ?', phone)) fail(409, 'phone_taken', 'Ce numéro est déjà inscrit');
+  emailOf(b.email); // facultatif, mais vérifié avant de créer le compte
   // Acceptation des conditions de livraison et des tarifs (obligatoire, version enregistrée).
   if (![true, 1, '1', 'true'].includes(b.accept_terms)) fail(400, 'terms_required', 'Cochez « J\'ai lu et j\'accepte les conditions de livraison et les tarifs »');
   const termsVersion = (await settings(env)).terms_version || null;
@@ -129,6 +145,8 @@ async function register(ctx, env) {
     b.is_business ? 1 : 0, b.is_business ? str(b.company, { max: 120 }) : null, now());
   const id = res.meta.last_row_id;
   await run(env, 'UPDATE users SET terms_version = ?, terms_at = ? WHERE id = ?', termsVersion, now(), id);
+  const email = emailOf(b.email);
+  if (email) { await ensureEmailColumn(env); await run(env, 'UPDATE users SET email = ? WHERE id = ?', email, id); }
   const user = await one(env, 'SELECT * FROM users WHERE id = ?', id);
   ctx.user = user;
   await audit(env, ctx, 'register', { role, terms: termsVersion });
@@ -195,6 +213,7 @@ async function updateMe(ctx, env) {
       await audit(env, ctx, 'phone_change', { from: u.phone, to: phone });
     }
   }
+  if (b.email !== undefined) { await ensureEmailColumn(env); await run(env, 'UPDATE users SET email = ? WHERE id = ?', emailOf(b.email), u.id); }
   if (b.payout && u.role === 'client') await setPayoutAccount(env, u.id, b.payout);
   if (b.new_password) {
     const cur = await hashPassword(str(b.password, { min: 1, name: 'Mot de passe actuel' }), u.pass_salt, iterations(env));
@@ -883,14 +902,15 @@ async function adminUsers(ctx, env) {
   const role = ['client', 'courier', 'admin'].includes(p.get('role')) ? p.get('role') : null;
   const status = p.get('status');
   const search = (p.get('q') || '').trim();
-  let sql = `SELECT u.id, u.phone, u.name, u.role, u.status, u.is_business, u.company, u.cancel_count, u.created_at,
+  await ensureEmailColumn(env);
+  let sql = `SELECT u.id, u.phone, u.name, u.email, u.role, u.status, u.is_business, u.company, u.cancel_count, u.created_at,
       c.vehicle, c.cin, c.address, c.emergency_contact, c.doc_note, c.available, c.balance, c.rating_sum, c.rating_count, c.last_seen, c.subscription_until, c.gps_seen, (c.gps_key IS NOT NULL) AS gps_on,
       (SELECT COUNT(*) FROM deliveries d WHERE (d.client_id = u.id OR d.courier_id = u.id) AND d.status='delivered') AS delivered
     FROM users u LEFT JOIN couriers c ON c.user_id = u.id WHERE 1=1`;
   const args = [];
   if (role) { sql += ' AND u.role = ?'; args.push(role); }
   if (status) { sql += ' AND u.status = ?'; args.push(status); }
-  if (search) { sql += ' AND (u.name LIKE ? OR u.phone LIKE ?)'; args.push(`%${search}%`, `%${search}%`); }
+  if (search) { sql += ' AND (u.name LIKE ? OR u.phone LIKE ? OR u.email LIKE ?)'; args.push(`%${search}%`, `%${search}%`, `%${search}%`); }
   sql += ' ORDER BY (u.status = \'pending\') DESC, u.created_at DESC LIMIT 300';
   return json({ users: await all(env, sql, ...args) });
 }
@@ -900,6 +920,7 @@ async function adminCreateUser(ctx, env) {
   const role = ['client', 'courier', 'admin'].includes(b.role) ? b.role : fail(400, 'invalid', 'Rôle invalide');
   const phone = normalizePhone(b.phone);
   if (await one(env, 'SELECT id FROM users WHERE phone = ?', phone)) fail(409, 'phone_taken', 'Ce numéro est déjà inscrit');
+  emailOf(b.email);
   const salt = randomHex(16);
   const staff = role === 'admin' && b.staff && b.staff !== 'admin' ? (STAFF_ROLES[b.staff] ? b.staff : fail(400, 'invalid', 'Rôle d\'équipe invalide')) : null;
   const res = await run(env, 'INSERT INTO users (phone, name, role, pass_hash, pass_salt, status, is_business, company, created_at, perms) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -908,6 +929,8 @@ async function adminCreateUser(ctx, env) {
     b.is_business ? 1 : 0, str(b.company, { max: 120 }) || null, now(), staff);
   if (role === 'courier') await run(env, 'INSERT INTO couriers (user_id, vehicle, cin, address, emergency_contact, doc_note, validated_at) VALUES (?,?,?,?,?,?,?)',
     res.meta.last_row_id, vehicleOf(b.vehicle), str(b.cin, { min: 5, max: 30, name: 'Numéro CIN' }), str(b.address, { max: 200 }), str(b.emergency_contact, { max: 60 }), str(b.doc_note, { max: 500 }), now());
+  const email = emailOf(b.email);
+  if (email) { await ensureEmailColumn(env); await run(env, 'UPDATE users SET email = ? WHERE id = ?', email, res.meta.last_row_id); }
   await audit(env, ctx, 'admin_user_create', { id: res.meta.last_row_id, role, staff });
   return json({ id: res.meta.last_row_id }, 201);
 }
@@ -1260,6 +1283,7 @@ async function adminEditUser(ctx, env) {
   const phone = ctx.body.phone ? normalizePhone(ctx.body.phone) : u.phone;
   if (phone !== u.phone && await one(env, 'SELECT id FROM users WHERE phone = ? AND id != ?', phone, u.id)) fail(409, 'phone_taken', 'Ce numéro est déjà utilisé par un autre compte');
   await run(env, 'UPDATE users SET name = ?, phone = ? WHERE id = ?', name, phone, u.id);
+  if (ctx.body.email !== undefined) { await ensureEmailColumn(env); await run(env, 'UPDATE users SET email = ? WHERE id = ?', emailOf(ctx.body.email), u.id); }
   if (phone !== u.phone) await run(env, 'DELETE FROM sessions WHERE user_id = ?', u.id); // reconnexion avec le nouveau numéro
   await audit(env, ctx, 'admin_user_edit', { id: u.id, name: name !== u.name ? name : undefined, phone: phone !== u.phone ? { from: u.phone, to: phone } : undefined });
   return json({ ok: true, user: { id: u.id, name, phone } });
