@@ -830,7 +830,13 @@ async function resetForm() {
   const el = m.el.querySelector('[data-rz]');
   let backed = false, keep = null; // livreurs à garder (null = pas encore choisi : ceux qui ont un planning)
   const opts = () => ({ couriers: el.querySelector('[data-rc=couriers]').checked, clients: el.querySelector('[data-rc=clients]').checked, keep_couriers: keep || [] });
-  const sync = () => { el.querySelector('[data-rgo]').disabled = !(backed && el.querySelector('[data-rpw]').value && el.querySelector('[data-rok]').value.trim() === 'EFFACER'); };
+  // Le bouton dit ce qui manque encore (sinon on ne comprend pas pourquoi il reste grisé)
+  const sync = () => {
+    const pw = el.querySelector('[data-rpw]').value, ok = el.querySelector('[data-rok]').value.trim() === 'EFFACER', go = el.querySelector('[data-rgo]');
+    go.disabled = !(backed && pw && ok);
+    go.textContent = !backed ? '① Téléchargez d\'abord la sauvegarde ↑' : !pw ? '② Entrez votre mot de passe' : !ok ? '③ Tapez EFFACER' : 'Effacer définitivement';
+    el.querySelector('[data-rbk]').classList.toggle('primary', !backed);
+  };
   const preview = async () => {
     let o = opts(), p = await api('GET', `/api/admin/reset/preview?couriers=${o.couriers ? 1 : 0}&clients=${o.clients ? 1 : 0}&keep=${(keep || []).join(',')}`);
     if (o.couriers && keep === null) { keep = p.accounts.all_couriers.filter((c) => c.axes > 0).map((c) => c.id); o = opts(); p = await api('GET', `/api/admin/reset/preview?couriers=1&clients=${o.clients ? 1 : 0}&keep=${keep.join(',')}`); }
@@ -854,7 +860,7 @@ async function resetForm() {
       refreshCounts?.(); location.hash = 'dash'; show();
     } catch (e) { toastErr(e); }
   };
-  preview().catch(toastErr);
+  sync(); preview().catch(toastErr);
 }
 
 // Versement à un expéditeur : Mobile Money (numéro + référence de la transaction obligatoire) ou espèces au centre.
