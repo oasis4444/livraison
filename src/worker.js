@@ -12,6 +12,7 @@ import { registerSmsRoutes } from './sms.js';
 import { registerTalkRoutes } from './talk.js';
 import { setPayoutAccount, getPayoutAccount } from './payouts.js';
 import { registerPushRoutes, queuePush, takePending } from './push.js';
+import { registerResetRoutes } from './reset.js';
 import { registerShipmentRoutes, authenticateMerchant, onCourierMove, courierOpenShipments, liveShipments, liveFeed, lateReason } from './shipments.js';
 import { buildKnowledge } from './centralia.js';
 
@@ -1276,7 +1277,7 @@ const CIA_ACTIONS = {
   delivery_done: 'Livraison terminée', offer_accept: 'Offre acceptée', offer_take: 'Offre prise', pin_fail: 'PIN erroné',
   shipment_create: 'Colis créé', shipment_cancel: 'Colis annulé', shipment_reject: 'Colis refusé', shipment_assign: 'Colis attribué',
   shipment_fee: 'Frais du colis modifiés', shipment_approve: 'Colis validé', shipment_plan: 'Tournée planifiée', shipment_import: 'Colis importés',
-  admin_payment: 'Paiement modifié', admin_transaction: 'Transaction livreur ajoutée', admin_password_reset: 'Mot de passe réinitialisé',
+  admin_payment: 'Paiement modifié', admin_transaction: 'Transaction livreur ajoutée', admin_password_reset: 'Mot de passe réinitialisé', admin_reset: 'Remise à zéro des données', admin_backup: 'Sauvegarde téléchargée',
   admin_user_status: 'Statut de compte modifié', admin_user_create: 'Compte créé', admin_settings: 'Paramètres modifiés',
   admin_promo: 'Code promo modifié', admin_zone: 'Zone modifiée', admin_export: 'Export des données', cash_settle: 'Caisse réglée',
   vendor_pay: 'Paiement vendeur', staff_role: 'Rôle d\'équipe modifié', admin_courier_vehicle: 'Véhicule livreur modifié',
@@ -1477,6 +1478,7 @@ route('GET', '/api/favorites', ANY, listFavorites);
 route('POST', '/api/favorites', ANY, addFavorite);
 route('DELETE', '/api/favorites/:id', ANY, deleteFavorite);
 route('POST', '/api/courier/availability', ['courier'], setAvailability);
+registerResetRoutes(route);
 registerPushRoutes(route);
 route('POST', '/api/courier/location', ['courier'], postLocation);
 route('POST', '/api/courier/locations', ['courier'], postLocations);

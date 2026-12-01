@@ -601,6 +601,9 @@ const VIEWS = {
         <div class="panel"><div class="row between"><h3>Codes promo</h3><button class="btn sm" data-act="promo">＋ Code</button></div>
           ${r.promos.map((p) => `<div class="row between small" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${p.active ? '🟢' : '⚪'} <b>${esc(p.code)}</b> −${p.percent}%${p.max_amount ? ` (max ${ar(p.max_amount)})` : ''} · ${p.uses}${p.max_uses ? '/' + p.max_uses : ''} utilisations${p.expires_at ? ` · jusqu'au ${dt(p.expires_at)}` : ''}</span><button class="btn sm" data-act="promo" data-p='${esc(JSON.stringify(p))}'>Modifier</button></div>`).join('') || '<p class="muted small">Aucun</p>'}</div>
         <div class="panel"><div class="row between"><h3>Administrateurs & comptes</h3><button class="btn sm" data-act="newuser">＋ Créer un compte</button></div><p class="small muted">Créez un compte administrateur, un livreur pré-validé ou un compte entreprise.</p></div>
+      <div class="panel stack danger-zone" style="margin-top:18px"><h3>⚠️ Zone dangereuse</h3>
+        <p class="small muted" style="margin:0">Après des essais (ventes et livraisons de test), remettez le logiciel à zéro : colis, courses, argent, messages, positions et notifications sont effacés. Les comptes administrateurs, les paramètres et tarifs, les axes, les codes promo et les clés des logiciels de vente sont gardés.</p>
+        <div class="row wrap" style="gap:8px"><button class="btn" data-act="backupdl">⬇ Télécharger une sauvegarde</button><button class="btn danger" data-act="resetdata">Remettre à zéro…</button></div></div>
       </div></div>`;
   },
 
@@ -797,6 +800,57 @@ async function usersView(role) {
         ${isC && u.status === 'active' ? `<button class="btn sm" data-act="planning" data-id="${u.id}" data-name="${esc(u.name)}" data-veh="${u.vehicle || 'velo'}" title="Axes & horaires">🧭 Axes</button><button class="btn sm" data-act="tx" data-id="${u.id}" data-name="${esc(u.name)}" title="Opération">💰</button><button class="btn sm ${u.gps_on ? '' : 'ghost'}" data-act="gpsperm" data-id="${u.id}" data-name="${esc(u.name)}" title="GPS permanent (application fermée)">📡${u.gps_on ? (u.gps_seen > Date.now() - 600e3 ? ' 🟢' : ' ⚪') : ''}</button>` : ''}
         <button class="btn sm ghost" data-act="uedit" data-id="${u.id}" data-name="${esc(u.name)}" data-phone="${esc(u.phone)}" title="Modifier le nom ou le téléphone">✏️</button><button class="btn sm ghost" data-act="pwreset" data-id="${u.id}" data-name="${esc(u.name)}" title="Nouveau mot de passe">🔑</button></td></tr>`).join('') || '<tr><td colspan="11" class="muted">Aucun</td></tr>'}
     </tbody></table></div>`;
+}
+
+// ---------------------------------------------------------------- remise à zéro des données de test
+async function downloadBackup() {
+  const res = await fetch('/api/admin/backup', { headers: { authorization: `Bearer ${state.token}` } });
+  if (!res.ok) { toast((await res.json().catch(() => ({}))).message || 'Sauvegarde impossible', 'err'); return false; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob());
+  a.download = (res.headers.get('content-disposition') || '').match(/filename="(.+)"/)?.[1] || 'alefa-sauvegarde.json'; a.click();
+  toast('Sauvegarde téléchargée', 'ok');
+  return true;
+}
+const RESET_LABELS = { shipments: 'Colis', shipment_events: 'Étapes des colis', deliveries: 'Courses express', positions: 'Positions GPS', notifications: 'Notifications',
+  complaints: 'Réclamations et alertes', support_messages: 'Messages du service client', shipment_messages: 'Discussions des colis', messages: 'Messages des courses',
+  calls: 'Appels', cash_settlements: 'Remises d\'argent des livreurs', vendor_payouts: 'Paiements aux vendeurs', transactions: 'Opérations livreurs', offers: 'Offres des livreurs',
+  shipment_offers: 'Offres sur colis', shipment_photos: 'Photos', shipment_delivery_photos: 'Photos de livraison', shipment_proofs: 'Preuves', courier_trips: 'Départs programmés',
+  courier_runs: 'Tournées', tsena_links: 'Liens Tsena', sms_log: 'SMS', sync_log: 'Journal de synchronisation' };
+async function resetForm() {
+  const m = modal('⚠️ Remettre à zéro les données', `<div class="stack" data-rz>
+    <label class="row" style="gap:8px"><input type="checkbox" data-rc="couriers"> Supprimer aussi les <b>comptes livreurs</b></label>
+    <label class="row" style="gap:8px"><input type="checkbox" data-rc="clients"> Supprimer aussi les <b>comptes clients / vendeurs</b></label>
+    <div class="card" data-rprev style="max-height:260px;overflow:auto">…</div>
+    <div class="card" style="background:#fff8e6;border-color:#f3d27a"><b>1.</b> Téléchargez d'abord une sauvegarde (fichier gardé sur votre ordinateur).
+      <button class="btn sm" data-rbk style="margin-top:6px">⬇ Télécharger la sauvegarde</button> <span class="tiny" data-rbkok></span></div>
+    <label class="field"><span><b>2.</b> Votre mot de passe</span><input class="input" type="password" data-rpw autocomplete="current-password"></label>
+    <label class="field"><span><b>3.</b> Tapez <b>EFFACER</b> pour confirmer</span><input class="input" data-rok autocomplete="off"></label>
+    <button class="btn danger block lg" data-rgo disabled>Effacer définitivement</button>
+    <p class="tiny muted" style="margin:0">Impossible à annuler depuis le logiciel. Les commandes encore « En attente » dans Tsena seront réimportées : annulez aussi les commandes de test dans Tsena.</p></div>`);
+  const el = m.el.querySelector('[data-rz]');
+  let backed = false;
+  const opts = () => ({ couriers: el.querySelector('[data-rc=couriers]').checked, clients: el.querySelector('[data-rc=clients]').checked });
+  const sync = () => { el.querySelector('[data-rgo]').disabled = !(backed && el.querySelector('[data-rpw]').value && el.querySelector('[data-rok]').value.trim() === 'EFFACER'); };
+  const preview = async () => {
+    const o = opts(), p = await api('GET', `/api/admin/reset/preview?couriers=${o.couriers ? 1 : 0}&clients=${o.clients ? 1 : 0}`);
+    const rows = Object.entries(p.activity).map(([k, n]) => `<div class="row between small"><span>${esc(RESET_LABELS[k] || k)}</span><b>${n}</b></div>`).join('');
+    el.querySelector('[data-rprev]').innerHTML = `<b>Sera effacé :</b>${rows || '<p class="small muted" style="margin:4px 0">Aucune activité enregistrée.</p>'}
+      ${p.accounts.couriers.length ? `<div class="small" style="margin-top:8px"><b>${p.accounts.couriers.length} compte(s) livreur :</b> ${p.accounts.couriers.map((u) => esc(u.name)).join(', ')}</div>` : ''}
+      ${p.accounts.clients.length ? `<div class="small" style="margin-top:6px"><b>${p.accounts.clients.length} compte(s) client :</b> ${p.accounts.clients.map((u) => esc(u.name)).join(', ')}</div>` : ''}
+      ${p.accounts.kept_clients.length ? `<div class="tiny muted" style="margin-top:6px">Gardés (clé API d'un logiciel de vente) : ${p.accounts.kept_clients.map((u) => esc(u.name)).join(', ')}</div>` : ''}`;
+  };
+  el.querySelectorAll('[data-rc]').forEach((c) => (c.onchange = () => preview().catch(toastErr)));
+  el.querySelector('[data-rpw]').oninput = sync; el.querySelector('[data-rok]').oninput = sync;
+  el.querySelector('[data-rbk]').onclick = async () => { if (await downloadBackup()) { backed = true; el.querySelector('[data-rbkok]').textContent = '✓ sauvegarde téléchargée'; sync(); } };
+  el.querySelector('[data-rgo]').onclick = async () => {
+    try {
+      const r = await api('POST', '/api/admin/reset', { ...opts(), password: el.querySelector('[data-rpw]').value, confirm: 'EFFACER' });
+      m.close();
+      toast(`Remise à zéro faite : ${r.deleted_rows} lignes effacées${r.deleted_couriers ? `, ${r.deleted_couriers} livreur(s)` : ''}${r.deleted_clients ? `, ${r.deleted_clients} client(s)` : ''}.`, 'ok');
+      refreshCounts?.(); location.hash = 'dash'; show();
+    } catch (e) { toastErr(e); }
+  };
+  preview().catch(toastErr);
 }
 
 // Versement à un expéditeur : Mobile Money (numéro + référence de la transaction obligatoire) ou espèces au centre.
@@ -1013,6 +1067,8 @@ const actions = {
   mactive: async (el) => { await api('POST', `/api/admin/merchants/${el.dataset.id}`, { active: el.dataset.v === '1' }); show(); },
   planning: (el) => planningForm(+el.dataset.id, el.dataset.name, el.dataset.veh),
   veh: async (el) => { await api('POST', `/api/admin/users/${el.dataset.id}/vehicle`, { vehicle: el.dataset.v }); toast(el.dataset.v === 'moto' ? 'Livreur passé à moto 🏍️' : 'Livreur passé à vélo 🚲', 'ok'); show(); },
+  backupdl: () => downloadBackup(),
+  resetdata: () => resetForm(),
   uedit: (el) => {
     const m = modal(`Modifier — ${el.dataset.name}`, `<form class="stack" data-f>
       <label class="field"><span>Nom complet</span><input class="input" name="name" value="${esc(el.dataset.name)}" required minlength="2"></label>
