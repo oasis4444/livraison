@@ -60,11 +60,11 @@ test('connexion à Tsena : mauvais mot de passe refusé, puis import automatique
   const bad = await call('POST', '/api/admin/tsena/connect', { email: 'x@y.mg', password: 'faux', shop_phone: '0321112233' }, admin);
   assert.equal(bad.status, 400); assert.match(bad.data.message, /refusée/);
   const ok = await call('POST', '/api/admin/tsena/connect', { url: 'https://tsena-ampandrana.web.app', email: 'x@y.mg', password: 'bon', shop_name: 'Tsena Ampandrana', shop_phone: '0321112233', pickup_addr: 'Ampandrana' }, admin);
-  assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.equal(ok.data.waiting, 1); assert.equal(ok.data.imported, 1);
+  assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.equal(ok.data.waiting, 1); assert.equal(ok.data.imported, 2, '« En attente » ET « En cours » importées');
   const st = (await call('GET', '/api/admin/tsena', null, admin)).data;
-  assert.equal(st.connected, true); assert.equal(st.linked, 1);
+  assert.equal(st.connected, true); assert.equal(st.linked, 2);
   assert.equal((await call('GET', '/api/admin/settings', null, admin)).data.settings.tsena_refresh, undefined, 'jeton jamais renvoyé');
-  const sh = (await call('GET', '/api/admin/shipments?status=', null, admin)).data.shipments[0];
+  const sh = (await call('GET', '/api/admin/shipments?status=', null, admin)).data.shipments.find((x) => x.external_ref === 'L-00001');
   assert.equal(sh.external_ref, 'L-00001'); assert.equal(sh.declared_value, 45000); assert.equal(sh.fee, 3000); assert.equal(sh.sender.name, 'Tsena Ampandrana');
 });
 
@@ -259,4 +259,14 @@ test('quota Firebase ménagé : pas de lecture avant le délai, pause de 30 min 
     assert.equal((await syncTsena(env)).skipped, 'wait');
   } finally { globalThis.fetch = real; }
   assert.ok(runs() >= 0);
+});
+
+test('livraison Tsena sans téléphone client : importée quand même (numéro de la boutique, signalée)', async () => {
+  fs.d99 = { no: 'L-00199', status: 'attente', clientName: 'Sans numéro', phone: '', address: 'Analakely', amount: 4000, fee: 2000 };
+  const r = await syncTsena(env, { force: true });
+  assert.equal(r.errors.length, 0, JSON.stringify(r.errors));
+  const sh = (await call('GET', '/api/admin/shipments?status=&q=L-00199', null, admin)).data.shipments[0];
+  assert.ok(sh, 'importée');
+  assert.match(sh.description || '', /Téléphone du client manquant/);
+  assert.ok(sh.recipient.phone, 'un numéro de contact est mis');
 });

@@ -366,7 +366,7 @@ export async function shipDetail(id, { role, onChange, courierMarker } = {}) {
     ${isCourier && s.delivery_pin && s.status === 'picked_up' ? `<div class="card" style="text-align:center;background:var(--green-soft);border:0">
       <div class="small"><b>✅ ${state.lang === 'mg' ? 'Nanamarina ny client — kaody voaray' : 'Le client a confirmé — code reçu'}</b></div>
       <div class="pin-box" style="margin-top:6px">${[...s.delivery_pin].map((x) => `<span>${x}</span>`).join('')}</div></div>`
-    : s.delivery_pin && !isCourier && ['pending', 'assigned', 'picked_up'].includes(s.status) ? (role === 'recipient'
+    : s.delivery_pin && !s.no_code && !isCourier && ['pending', 'assigned', 'picked_up'].includes(s.status) ? (role === 'recipient'
       ? `<details class="small muted"><summary>${state.lang === 'mg' ? 'Asehoy ny kaody (raha tsy misy Internet ny livreur)' : 'Afficher le code (si le livreur n\'a pas Internet)'}</summary>
           <div class="pin-box" style="margin-top:6px">${[...s.delivery_pin].map((x) => `<span>${x}</span>`).join('')}</div></details>`
       : `<div class="card" style="text-align:center;background:var(--green-soft);border:0">
@@ -584,6 +584,7 @@ function coopForm(s, done) {
 function deliverForm(s, done) {
   if (s.province) return coopForm(s, done);
   const mg = state.lang === 'mg';
+  if (s.no_code) return simpleDeliver(s, done); // commande Tsena : pas de code client
   const got = s.delivery_pin && s.recipient_confirmed_at; // le client a appuyé sur « J'ai reçu » : code déjà transmis
   const m = modal(`${c('deliver_btn')} · ${s.ref}`, `<div class="stack">
     <label class="field"><span>${c('collected')} (Ar)</span><input class="input" data-v inputmode="numeric" value="${s.amount_to_collect}" style="font-size:1.3rem;font-weight:800"></label>
@@ -925,5 +926,34 @@ export async function courierTripsEditor(container, { map, bikeRoute, onChange, 
       const cn = e.target.closest('[data-cancel]')?.dataset.cancel;
       if (cn && (await confirmBox(`${T.del} ?`, T.del, true))) { const r = await api('POST', `/api/courier/trips/${cn}/cancel`, {}); toast(r.moved ? `${r.moved} ${T.load} → ↺` : '✓', 'ok'); layer?.remove(); await load(); onChange?.(); }
     } catch (err) { toastErr(err); }
+  };
+}
+
+// Commande Tsena Ampandrana : livraison simple, sans code. Photo du colis remis + position GPS = preuve.
+function simpleDeliver(s, done) {
+  const mg = state.lang === 'mg';
+  const m = modal(`${c('deliver_btn')} · ${s.ref}`, `<div class="stack">
+    <div class="card small" style="background:var(--blue-soft,#eef6fc);border:0">🛍️ ${mg ? 'Baiko Tsena : tsy mila kaody. Sary + toerana no porofo.' : 'Commande Tsena : pas de code. La photo et votre position servent de preuve.'}</div>
+    <label class="field"><span>${c('collected')} (Ar)</span><input class="input" data-v inputmode="numeric" value="${s.amount_to_collect}" style="font-size:1.3rem;font-weight:800"></label>
+    <label class="field"><span>📷 ${mg ? 'Sarin\'ny colis natolotra (porofo) *' : 'Photo du colis remis (preuve) *'}</span>
+      <input class="input" data-dphoto type="file" accept="image/*" capture="environment"></label>
+    <img data-dprev alt="" style="display:none;width:100%;max-height:180px;object-fit:cover;border-radius:10px">
+    ${codeField()}
+    <button class="btn primary lg block" data-ok>✅ ${mg ? 'Voatolotra' : 'Colis livré'}</button></div>`);
+  let photo = null;
+  const pcode = bindCode(m.el);
+  m.el.querySelector('[data-dphoto]').onchange = async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    try { photo = await compressImage(f); const im = m.el.querySelector('[data-dprev]'); im.src = photo; im.style.display = 'block'; } catch (err) { toastErr(err); }
+  };
+  m.el.querySelector('[data-ok]').onclick = async (ev) => {
+    if (!photo) return toast(mg ? 'Makà sary ny colis natolotra' : 'Prenez une photo du colis remis', 'err');
+    const btn = ev.currentTarget; if (btn.disabled) return; btn.disabled = true;
+    let pos = [];
+    try { pos = await getPosition({ timeout: 5000 }); } catch {}
+    try {
+      const r = await api('POST', `/api/shipments/${s.id}/deliver`, { collected: Number(m.el.querySelector('[data-v]').value.replace(/\D/g, '')), lat: pos[0], lng: pos[1], photo, code: pcode() });
+      m.close(); toast(r.delivered ? stepLabel('delivered') : stepLabel('awaiting_recipient'), 'ok'); done();
+    } catch (err) { btn.disabled = false; toastErr(err); }
   };
 }

@@ -157,6 +157,10 @@ const TSENA_STATUS = { scheduled: 'confirmee', to_centre: 'cours', at_centre: 'c
 // Rythme de lecture de Tsena (quota Firebase gratuit : 50 000 lectures / jour, partagé avec l'application Tsena elle-même) :
 // toutes les 3 minutes de 6 h à 20 h (heure de Tana), toutes les 20 minutes la nuit, pause de 30 minutes après un refus « 429 ».
 const mgHour = () => new Date(now() + 3 * 3600e3).getUTCHours();
+// Livreur tapé ou choisi dans Tsena : « Toky », « Toky (Alefa) » ou « Toky · Centre-ville · départ… » → « Toky ».
+const driverName = (v) => String(v || '').trim().split(/\s*[·(]/)[0].trim() || null;
+// Téléphone client utilisable ? (sinon le colis part quand même, avec le numéro de la boutique)
+const phoneOk = (v) => { try { return !!v && !!normalizePhone(v); } catch { return false; } };
 const nextDelay = () => (mgHour() >= 6 && mgHour() < 20 ? 3 : 20) * 60e3;
 
 export async function syncTsena(env, { force = false } = {}) {
@@ -176,7 +180,9 @@ export async function syncTsena(env, { force = false } = {}) {
       const ex = await one(env, "SELECT id FROM shipments WHERE external_ref = ? AND status <> 'cancelled' AND id NOT IN (SELECT shipment_id FROM tsena_links) ORDER BY id DESC LIMIT 1", d.no);
       if (ex) { await run(env, 'INSERT OR IGNORE INTO tsena_links (shipment_id, doc_id, last_step, synced_at) VALUES (?,?,?,?)', ex.id, d.docId, null, now()); known.add(d.docId); out.linked = (out.linked || 0) + 1; }
     }
-    const fresh = docs.filter((d) => !known.has(d.docId) && d.phone && ['attente', 'confirmee'].includes(d.status));
+    // Toutes les livraisons ouvertes de Tsena passent dans Alefa (« En attente », « Confirmée » et aussi « En cours »),
+    // même sans téléphone client : le numéro de la boutique sert alors de contact et le colis est signalé.
+    const fresh = docs.filter((d) => !known.has(d.docId) && ['attente', 'confirmee', 'cours'].includes(d.status));
     if (fresh.length) {
       const sender = await shopAccount(env, s);
       for (const d of fresh) {
@@ -184,14 +190,14 @@ export async function syncTsena(env, { force = false } = {}) {
           const drop = await geocodeTana(d.address);
           const r = await createShipment(env, {
             drop_lat: drop?.[0], drop_lng: drop?.[1], pickup_lat: s.tsena_pickup_lat || undefined, pickup_lng: s.tsena_pickup_lng || undefined,
-            external_ref: d.no || d.docId, recipient_name: d.clientName || 'Client', recipient_phone: d.phone, drop_addr: d.address || 'Adresse à confirmer',
+            external_ref: d.no || d.docId, recipient_name: d.clientName || 'Client', recipient_phone: phoneOk(d.phone) ? d.phone : (s.tsena_shop_phone || d.phone), drop_addr: d.address || 'Adresse à confirmer',
             pickup_addr: s.tsena_pickup_addr || s.tsena_shop_name || 'Boutique', declared_value: Math.max(0, Math.round(Number(d.amount) || 0)),
-            description: baseNote(d.note), fee: Number(d.fee) > 0 ? Math.round(Number(d.fee)) : undefined,
+            description: [phoneOk(d.phone) ? '' : '⚠️ Téléphone du client manquant dans Tsena (numéro de la boutique)', baseNote(d.note)].filter(Boolean).join(' — '), fee: Number(d.fee) > 0 ? Math.round(Number(d.fee)) : undefined,
             sender_phone: s.tsena_shop_phone || undefined,
           }, { sender, source: 'api', actor: { role: 'admin', id: null } });
           await run(env, 'INSERT OR IGNORE INTO tsena_links (shipment_id, doc_id, last_step, synced_at, last_driver) VALUES (?,?,?,?,?)', r.shipment.id, d.docId, null, now(), d.driver || null);
           // Livreur Alefa choisi dès la saisie dans Tsena (« Santatra (Alefa) ») : il reçoit le colis.
-          const pick = /^(.+?)\s*\(Alefa\)\s*$/i.exec(String(d.driver || '').trim())?.[1];
+          const pick = driverName(d.driver);
           if (pick) await partnerChooseCourier(env, r.shipment.id, pick);
           out.imported += 1;
           await logSync(env, 'tsena', 'in', d.no || d.docId, true, `colis ${r.shipment.ref} créé${drop ? '' : ' (adresse à localiser)'}${r.shipment.courier_id ? ' · ' + (r.shipment.courier_name || '').split(' ')[0] : ''}`);
@@ -227,10 +233,10 @@ export async function syncTsena(env, { force = false } = {}) {
           }
           const addr = d.address || 'Adresse à confirmer';
           const g = addr !== o.drop_addr ? await geocodeTana(addr) : null;
-          const changed = await partnerUpdate(env, o.id, { recipient_name: d.clientName || 'Client', recipient_phone: d.phone, drop_addr: addr, drop_lat: g?.[0], drop_lng: g?.[1],
+          const changed = await partnerUpdate(env, o.id, { recipient_name: d.clientName || 'Client', recipient_phone: phoneOk(d.phone) ? d.phone : undefined, drop_addr: addr, drop_lat: g?.[0], drop_lng: g?.[1],
             declared_value: Math.max(0, Math.round(Number(d.amount) || 0)), ...(Number(d.fee) > 0 ? { fee: Math.round(Number(d.fee)) } : {}) });
           const typed = String(d.driver || '').trim();
-          const chosen = typed && typed !== (o.last_driver || '') ? /^(.+?)\s*\(Alefa\)\s*$/i.exec(typed)?.[1] : null; // choisi par une personne, pas écrit par Alefa
+          const chosen = typed && typed !== (o.last_driver || '') ? driverName(typed) : null; // choisi par une personne, pas écrit par Alefa
           if (chosen && await partnerChooseCourier(env, o.id, chosen)) { out.changed = (out.changed || 0) + 1; await logSync(env, 'tsena', 'in', d.no, true, `livreur choisi dans Tsena : ${chosen}`); await run(env, 'UPDATE tsena_links SET last_step = NULL WHERE doc_id = ?', o.doc_id); }
           if (changed) { out.changed = (out.changed || 0) + 1; await logSync(env, 'tsena', 'in', d.no, true, 'modifiée dans Tsena → colis mis à jour'); await run(env, 'UPDATE tsena_links SET last_step = NULL WHERE doc_id = ?', o.doc_id); }
         } catch (e) { out.errors.push(`${d?.no || o.doc_id} : ${e.message}`); }

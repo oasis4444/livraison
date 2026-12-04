@@ -199,6 +199,8 @@ export function publicShipment(s) {
   withCrew(s);
   return {
     id: s.id, ref: s.ref, external_ref: s.external_ref, status: s.status, step: stepOf(s), step_label: STEP_FR[stepOf(s)], stage_at: s.stage_at, source: s.source,
+    // Commande Tsena Ampandrana : livraison simple, pas de code de réception (photo + position GPS suffisent)
+    from_tsena: !!s.from_tsena, no_code: !!s.from_tsena,
     sender: { name: s.sender_name, phone: s.sender_phone, address: s.pickup_addr, lat: s.pickup_lat, lng: s.pickup_lng },
     recipient: { name: s.recipient_name, phone: s.recipient_phone, address: s.drop_addr, lat: s.drop_lat, lng: s.drop_lng },
     description: s.description, declared_value: s.declared_value, value: s.value, fee: s.fee, amount_to_collect: toPay(s),
@@ -238,6 +240,7 @@ export function withCrew(s) {
 }
 
 const SHIP_SQL = `SELECT s.*, cu.name AS courier_name, cu.phone AS courier_phone, a.name AS axe_name,
+  (SELECT 1 FROM tsena_links tl WHERE tl.shipment_id = s.id) AS from_tsena,
   ${CREW_SQL} AS crew,
   CASE WHEN tr.id IS NOT NULL THEN substr(tr.from_addr, 1, instr(tr.from_addr || ',', ',') - 1) || ' → ' || substr(tr.to_addr, 1, instr(tr.to_addr || ',', ',') - 1) END AS trip_label
   FROM shipments s LEFT JOIN users cu ON cu.id = s.courier_id LEFT JOIN axes a ON a.id = s.axe_id LEFT JOIN courier_trips tr ON tr.id = s.trip_id`;
@@ -1113,7 +1116,7 @@ async function completeIfBoth(env, s, by, user) {
   if (f.status !== 'picked_up' || !f.courier_confirmed_at || !f.recipient_confirmed_at) return false;
   await run(env, "UPDATE shipments SET status = 'delivered', done_at = ?, confirmed_by = ?, stage = NULL WHERE id = ? AND status = 'picked_up'", now(), by, s.id);
   await smsStep(env, s, 'delivered').catch(() => {});
-  await logEvent(env, s, 'delivered', `Encaissé ${f.collected} Ar · confirmé par ${by === 'pin' ? 'code PIN du destinataire' : by === 'app' ? 'le destinataire (application)' : by === 'link' ? 'le destinataire (lien de suivi)' : by === 'coop' ? 'remise à la coopérative' : 'le centre'}`, user);
+  await logEvent(env, s, 'delivered', `Encaissé ${f.collected} Ar · confirmé par ${by === 'pin' ? 'code PIN du destinataire' : by === 'app' ? 'le destinataire (application)' : by === 'link' ? 'le destinataire (lien de suivi)' : by === 'coop' ? 'remise à la coopérative' : by === 'proof' ? 'le livreur (photo + position, commande Tsena)' : 'le centre'}`, user);
   await broadcast(env, s, '✅ Colis livré', `Confirmé par le livreur et le destinataire · ${f.collected.toLocaleString('fr-FR')} Ar`);
   return true;
 }
@@ -1125,7 +1128,7 @@ async function deliver(ctx, env) {
   const stp = await settings(env);
   if (!s.courier_confirmed_at) checkCode(stp, s, ctx.body.code);
   const ph = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(ctx.body.photo || '');
-  if (!ph && stp.delivery_photo_required === '1' && !s.delivery_photo) fail(400, 'photo_required', 'Prenez une photo du colis remis au client');
+  if (!ph && (stp.delivery_photo_required === '1' || (s.from_tsena && !s.province)) && !s.delivery_photo) fail(400, 'photo_required', 'Prenez une photo du colis remis au client');
   if (ph && ph[2].length > 900_000) fail(413, 'too_large', 'Photo trop lourde');
   const [glat, glng] = optCoord(ctx.body.lat, ctx.body.lng);
   const dist = glat != null && s.drop_lat != null ? Math.round(haversineKm(glat, glng, s.drop_lat, s.drop_lng) * 1000) : null;
@@ -1143,7 +1146,8 @@ async function deliver(ctx, env) {
       status: ['pa', 'paid'].includes(b.coop_fee_status) ? b.coop_fee_status : fail(400, 'invalid', 'Frais de la coopérative : choisissez « PA » (payé à l\'arrivée) ou « Déjà payé »'),
     };
   }
-  const pin = s.province ? '' : ctx.body.pin ? String(ctx.body.pin).trim() : '';
+  const noCode = !s.province && !!s.from_tsena; // commande Tsena : le client n'a pas de code, la photo + GPS font foi
+  const pin = s.province || noCode ? '' : ctx.body.pin ? String(ctx.body.pin).trim() : '';
   if (pin && pin !== s.pin) {
     await logEvent(env, s, 'pin_fail', 'Code PIN erroné', ctx.user);
     const n = await one(env, "SELECT COUNT(*) AS n FROM shipment_events WHERE shipment_id = ? AND status = 'pin_fail'", s.id);
@@ -1164,11 +1168,11 @@ async function deliver(ctx, env) {
   const cShare = centreShare(await settings(env), s.fee);
   await run(env, `UPDATE shipments SET collected = ?, courier_confirmed_at = ?, outcome_note = ?, stage = 'awaiting',
       recipient_confirmed_at = CASE WHEN ? THEN ? ELSE recipient_confirmed_at END, stage_at = ?, centre_share = ?, courier_share = ? WHERE id = ?`,
-    collected, t, str(ctx.body.note, { max: 200 }) || null, pin ? 1 : 0, t, t, cShare, s.fee - cShare, s.id);
+    collected, t, str(ctx.body.note, { max: 200 }) || null, pin || noCode ? 1 : 0, t, t, cShare, s.fee - cShare, s.id);
   if (coop) await logEvent(env, s, 'coop', `Remis à ${s.coop_name} pour ${s.dest_city} · véhicule ${coop.plate}${coop.phone ? ` · chauffeur ${coop.phone}` : ''} · transport ${coop.fee} Ar ${coop.status === 'pa' ? '(PA, payé à l\'arrivée)' : '(déjà payé)'}`, ctx.user, glat, glng);
   await logEvent(env, s, 'courier_confirmed', `Remis · encaissé ${collected} Ar${pin ? ' · PIN correct' : ''}${ph ? ' · photo' : ''}${dist != null ? ` · à ${dist} m de l'adresse` : ''}`, ctx.user, glat, glng);
   if (collected !== due) await alertAdmins(env, 'alert', `Colis ${s.ref} : encaissé ${collected} Ar au lieu de ${due} Ar`, null, ctx.user.id);
-  const done = await completeIfBoth(env, s, coop ? 'coop' : pin ? 'pin' : 'app', ctx.user);
+  const done = await completeIfBoth(env, s, coop ? 'coop' : pin ? 'pin' : noCode ? 'proof' : 'app', ctx.user);
   if (!done) {
     const rec = await one(env, "SELECT id FROM users WHERE phone = ? AND role = 'client'", s.recipient_phone);
     await broadcast(env, s, '📦 Confirmez la réception', `Le livreur indique avoir remis le colis (${collected.toLocaleString('fr-FR')} Ar). Confirmez dans l'application.`);

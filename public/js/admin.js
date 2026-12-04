@@ -319,6 +319,8 @@ const VIEWS = {
   async dash() {
     const [s, rep, comp, ops, holds] = await Promise.all([refreshCounts(), api('GET', `/api/admin/reports?period=day&from=${Date.now() - 14 * 864e5}`).catch(() => ({ series: [], topCouriers: [] })), api('GET', '/api/admin/complaints').catch(() => ({ complaints: [] })), api('GET', '/api/admin/ops?days=1').catch(() => null), api('GET', '/api/admin/courier-stats/holds').catch(() => null)]);
     const og = (k) => (ops?.parcels || []).filter((p) => opsGroup(p) === k).length;
+    // Colis en main d'un livreur (programmés + récupérés) ; st = 'picked_up' pour ceux déjà récupérés
+    const inHand = (id, st) => (ops?.parcels || []).filter((p) => p.courier_id === id && (st ? p.status === st : ['assigned', 'picked_up'].includes(p.status))).length;
     const hr = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Indian/Antananarivo' }));
     main.innerHTML = head('Tableau de bord') + `
       <div class="ad-hello"><div><h2>${hr < 18 ? 'Bonjour' : 'Bonsoir'} ${esc(state.user.name.split(' ')[0])}</h2><p>${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} · voici l'activité du centre.</p></div>
@@ -335,10 +337,12 @@ const VIEWS = {
         ${kpi('Argent chez les livreurs', ar(s.parcels.cash_with_couriers), '', { st: 'cash' })}${kpi('À rendre aux expéditeurs', s.parcels.to_return || 0, '', { st: 'return' })}</div>
       ${ops ? `<div class="panel" style="margin:10px 0"><div class="row between"><h3>🚦 Livraisons du jour par livreur</h3><a class="btn sm primary" href="#ops">Ouvrir le suivi (carte + filtres) →</a></div>
         <div class="row wrap small" style="gap:14px;margin:4px 0 8px">⚠️ À valider <b>${og('review')}</b> · 📥 À répartir <b>${og('todo')}</b> · 🟢 À récupérer <b>${og('pickup')}</b> · 🏢 Au centre <b>${og('centre')}</b> · 🟠 En livraison <b>${og('delivery')}</b></div>
-        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Livreur</th><th>Récupérés</th><th>Livrés</th><th>Valeur livrée</th><th>Frais</th><th>Part centre</th><th>Part livreur</th><th>Réglé ?</th></tr></thead><tbody>
-        ${ops.couriers.filter((c) => c.stats?.picked || c.stats?.delivered || c.stats?.unpaid || c.online).map((c) => `<tr><td>${vehIcon(c.vehicle)} <b>${esc(c.name)}</b> ${c.online ? '🟢' : '⚪'}</td><td>${c.stats.picked || 0}</td><td>${c.stats.delivered || 0}</td>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Livreur</th><th>Colis en main</th><th>Où est-il ?</th><th>Récupérés</th><th>Livrés</th><th>Valeur livrée</th><th>Frais</th><th>Part centre</th><th>Part livreur</th><th>Réglé ?</th></tr></thead><tbody>
+        ${ops.couriers.filter((c) => c.stats?.picked || c.stats?.delivered || c.stats?.unpaid || c.online || inHand(c.id)).map((c) => `<tr><td>${vehIcon(c.vehicle)} <b>${esc(c.name)}</b> ${c.online ? '🟢' : '⚪'}</td>
+          <td>${inHand(c.id) ? `<button class="btn sm" data-act="kgo" data-st="moving" data-day="" data-cid="${c.id}" title="Voir ses colis">📦 <b>${inHand(c.id)}</b> · ${inHand(c.id, 'picked_up')} en route</button>` : '<span class="muted">0</span>'}</td>
+          <td class="small">${c.lat != null ? `<a href="#live">${c.online ? '📍 en ligne' : `📍 il y a ${c.last_seen ? agoTxt(c.last_seen) : '?'}`}</a>` : '<span class="muted">pas de GPS</span>'}</td><td>${c.stats.picked || 0}</td><td>${c.stats.delivered || 0}</td>
           <td>${ar(c.stats.delivered_value || 0)}</td><td>${ar(c.stats.fees || 0)}</td><td>${ar(c.stats.centre_share || 0)}</td><td>${ar(c.stats.courier_share || 0)}</td>
-          <td>${c.stats.unpaid ? `<span style="color:var(--orange)">❌ ${c.stats.unpaid} non réglé(s)</span>` : '✅ Payé'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Aucune activité aujourd\'hui.</td></tr>'}</tbody></table></div></div>` : ''}
+          <td>${c.stats.unpaid ? `<span style="color:var(--orange)">❌ ${c.stats.unpaid} non réglé(s)</span>` : '✅ Payé'}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Aucune activité aujourd\'hui.</td></tr>'}</tbody></table></div></div>` : ''}
       <h3>🛵 Courses express</h3><div class="kpis">
         ${kpi('Livraisons aujourd\'hui', `${s.today.delivered || 0} <span class="small muted">/ ${s.today.created || 0}</span>`, '', 'deliveries')}
         ${kpi('Chiffre d\'affaires du jour', ar(s.today.revenue))}
@@ -694,7 +698,7 @@ const VIEWS = {
       <div class="pc-sum">${day === 'today' ? '<button class="chip-x" data-act="pday" title="Voir tous les jours">📅 Aujourd\'hui ✕</button>' : ''}<span><b>${tot.n}</b> colis</span>${tot.late ? `<span class="pc-late-n"><b>${tot.late}</b> en retard</span>` : ''}<span>Valeur livrée <b>${ar(tot.value)}</b></span><span>Frais <b>${ar(tot.fees)}</b></span>${cv && cv !== 'none' ? `<span>Part du livreur <b>${ar(tot.share)}</b></span>` : ''}<span>${tot.unpaid ? `<span class="pt no">${tot.unpaid} livraison(s) non payée(s)</span>` : '<span class="pt ok">Livraisons payées</span>'}</span></div>
       <div class="tbl-wrap"><table class="tbl pc-tbl"><thead><tr><th>Colis</th><th>Expéditeur · récupération</th><th>Destinataire · livraison</th><th>Livreurs</th><th class="num">Valeur · frais</th><th>Argent</th><th>Statut</th></tr></thead><tbody>
       ${rows.map((x) => `<tr class="click ${x.late ? 'late' : ''}" data-act="parcel" data-id="${x.id}" data-ref="${esc(x.ref)}">
-        <td><div class="pc-ref">${esc(x.ref)}</div><div class="pc-meta">${dt(x.created_at)}</div><div class="pc-tags">${x.category ? `<span>${esc(x.category)}</span>` : ''}${x.fragile ? '<span>fragile</span>' : ''}${x.express ? '<span>express</span>' : ''}${x.province ? '<span>province</span>' : ''}${x.external_ref ? `<span title="N° de commande">${esc(x.external_ref)}</span>` : ''}</div></td>
+        <td><div class="pc-ref">${esc(x.ref)}</div><div class="pc-meta">${dt(x.created_at)}</div><div class="pc-tags">${x.from_tsena ? '<span>🛍️ Tsena</span>' : ''}${x.category ? `<span>${esc(x.category)}</span>` : ''}${x.fragile ? '<span>fragile</span>' : ''}${x.express ? '<span>express</span>' : ''}${x.province ? '<span>province</span>' : ''}${x.external_ref ? `<span title="N° de commande">${esc(x.external_ref)}</span>` : ''}</div></td>
         <td>${person(x.sender, x.windows && ['pending', 'assigned'].includes(x.status) ? `Récup. ${win(x.windows.pickup)}` : '')}</td>
         <td>${person(x.recipient, x.windows && !['delivered', 'refused', 'cancelled'].includes(x.status) ? `Livr. ${win(x.windows.delivery)}` : '')}${x.province ? `<div class="pc-win">${esc(x.province.city)} · ${esc(x.province.coop)}</div>` : ''}</td>
         <td>${x.pickup_courier || x.delivery_courier || x.courier
@@ -990,6 +994,7 @@ const actions = {
     if (el.dataset.v) { location.hash = el.dataset.v; return; }
     sessionStorage.setItem('adm_pst', el.dataset.st); sessionStorage.setItem('adm_pday', el.dataset.day || '');
     ['adm_pq', 'adm_pc', 'adm_pp'].forEach((k) => sessionStorage.removeItem(k));
+    if (el.dataset.cid) sessionStorage.setItem('adm_pc', el.dataset.cid);
     if (view === 'parcels') show(); else location.hash = 'parcels';
   },
   pday: () => { sessionStorage.removeItem('adm_pday'); show(); },
