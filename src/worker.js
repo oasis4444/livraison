@@ -956,12 +956,16 @@ async function adminCreateUser(ctx, env) {
   emailOf(b.email);
   const salt = randomHex(16);
   const staff = role === 'admin' && b.staff && b.staff !== 'admin' ? (STAFF_ROLES[b.staff] ? b.staff : fail(400, 'invalid', 'Rôle d\'équipe invalide')) : null;
-  const res = await run(env, 'INSERT INTO users (phone, name, role, pass_hash, pass_salt, status, is_business, company, created_at, perms) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    phone, str(b.name, { min: 2, max: 80, name: 'Nom' }), role,
-    await hashPassword(str(b.password, { min: 6, max: 128, name: 'Mot de passe (6 caractères min.)' }), salt, iterations(env)), salt, 'active',
-    b.is_business ? 1 : 0, str(b.company, { max: 120 }) || null, now(), staff);
-  if (role === 'courier') await run(env, 'INSERT INTO couriers (user_id, vehicle, cin, address, emergency_contact, doc_note, validated_at) VALUES (?,?,?,?,?,?,?)',
-    res.meta.last_row_id, vehicleOf(b.vehicle), str(b.cin, { min: 5, max: 30, name: 'Numéro CIN' }), str(b.address, { max: 200 }), str(b.emergency_contact, { max: 60 }), str(b.doc_note, { max: 500 }), now());
+  // Tout est vérifié AVANT d'écrire, puis compte + fiche livreur sont créés ensemble (batch atomique) :
+  // plus de compte « à moitié créé » (utilisateur sans fiche livreur) si une étape échoue.
+  const name = str(b.name, { min: 2, max: 80, name: 'Nom' });
+  const hash = await hashPassword(str(b.password, { min: 6, max: 128, name: 'Mot de passe (6 caractères min.)' }), salt, iterations(env));
+  const cr = role === 'courier' ? [vehicleOf(b.vehicle), str(b.cin, { min: 5, max: 30, name: 'Numéro CIN' }), str(b.address, { max: 200 }), str(b.emergency_contact, { max: 60 }), str(b.doc_note, { max: 500 })] : null;
+  const t = now();
+  const ops = [q(env, 'INSERT INTO users (phone, name, role, pass_hash, pass_salt, status, is_business, company, created_at, perms) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    phone, name, role, hash, salt, 'active', b.is_business ? 1 : 0, str(b.company, { max: 120 }) || null, t, staff)];
+  if (cr) ops.push(q(env, 'INSERT INTO couriers (user_id, vehicle, cin, address, emergency_contact, doc_note, validated_at) SELECT id, ?, ?, ?, ?, ?, ? FROM users WHERE phone = ?', ...cr, t, phone));
+  const [res] = await env.DB.batch(ops);
   const email = emailOf(b.email);
   if (email) { await ensureEmailColumn(env); await run(env, 'UPDATE users SET email = ? WHERE id = ?', email, res.meta.last_row_id); }
   await audit(env, ctx, 'admin_user_create', { id: res.meta.last_row_id, role, staff });
