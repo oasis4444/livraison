@@ -1175,10 +1175,12 @@ function courierForm() {
     <label class="field"><span>Véhicule</span><select class="input" data-v="vehicle"><option value="velo">🚲 Vélo</option><option value="moto">🏍️ Moto</option></select></label>
     <label class="field"><span>Véhicule / documents vérifiés</span><textarea class="input" data-v="doc_note" rows="2" placeholder="Type, couleur, immatriculation de la moto, permis, documents contrôlés…"></textarea></label>
     <button class="btn primary block" data-ok>Créer le livreur</button></div>`);
-  m.el.querySelector('[data-ok]').onclick = async () => {
+  m.el.querySelector('[data-ok]').onclick = async (ev) => {
+    const btn = ev.currentTarget; if (btn.disabled) return; // pas de double envoi (double clic)
     const b = { role: 'courier' }; m.el.querySelectorAll('[data-v]').forEach((i) => (b[i.dataset.v] = i.value));
+    btn.disabled = true;
     try {
-      const r = await api('POST', '/api/admin/users', b);
+      const r = await api('POST', '/api/admin/users', b).finally(() => { btn.disabled = false; });
       m.close();
       const done = modal('Livreur créé ✅', `<p>Identifiants à communiquer à <b>${esc(b.name)}</b> :</p><div class="card"><div>📱 <b>${esc(b.phone)}</b></div><div>🔑 <b>${esc(b.password)}</b></div><div class="small muted">Lien : ${esc(location.origin)}</div></div>
         <button class="btn primary block" style="margin-top:12px" data-pl>🧭 Définir ses axes maintenant</button>`);

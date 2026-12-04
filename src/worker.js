@@ -951,7 +951,8 @@ async function adminCreateUser(ctx, env) {
   const b = ctx.body;
   const role = ['client', 'courier', 'admin'].includes(b.role) ? b.role : fail(400, 'invalid', 'Rôle invalide');
   const phone = normalizePhone(b.phone);
-  if (await one(env, 'SELECT id FROM users WHERE phone = ?', phone)) fail(409, 'phone_taken', 'Ce numéro est déjà inscrit');
+  { const ex = await one(env, 'SELECT name, role FROM users WHERE phone = ?', phone);
+    if (ex) fail(409, 'phone_taken', `Ce numéro est déjà inscrit : compte ${ex.role === 'courier' ? 'livreur' : ex.role === 'admin' ? 'administrateur' : 'client'} « ${ex.name} ». Cherchez-le dans la liste.`); }
   emailOf(b.email);
   const salt = randomHex(16);
   const staff = role === 'admin' && b.staff && b.staff !== 'admin' ? (STAFF_ROLES[b.staff] ? b.staff : fail(400, 'invalid', 'Rôle d\'équipe invalide')) : null;
