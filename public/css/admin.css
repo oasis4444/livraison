@@ -163,3 +163,15 @@
 .kpi-go:hover .kpi-arrow { transform: translateX(3px); color: var(--primary, #1d6fb8); }
 .chip-x { border: 1px solid var(--line, #dbe3ea); background: #fff; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: .85rem; cursor: pointer; }
 .chip-x:hover { border-color: var(--red, #dc2626); }
+
+/* Tsena / Clients */
+.sp-panel { margin: 10px 0 14px; }
+.sp-tbl th { white-space: nowrap; }
+.sp-cell { border: 1px solid var(--line, #dbe3ea); background: #fff; border-radius: 10px; padding: 4px 10px; font: inherit; cursor: pointer; display: inline-flex; gap: 8px; align-items: baseline; }
+.sp-cell b { font-size: 1.05rem; } .sp-cell span { color: var(--hk2, #475569); font-size: .85rem; }
+.sp-cell:hover { border-color: var(--primary, #1d6fb8); box-shadow: 0 3px 10px rgba(18, 52, 77, .1); }
+.sp-total th, .sp-total td { border-top: 2px solid var(--line, #dbe3ea); font-weight: 700; }
+.sp-lbl { font-weight: 700; white-space: nowrap; }
+.sp-cell { white-space: nowrap; }
+.sp-mini { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0; min-width: 150px; }
+.sp-mini > span { white-space: nowrap; }

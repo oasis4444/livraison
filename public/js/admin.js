@@ -159,6 +159,22 @@ async function show() {
 const kpi = (l, v, cls = '', go = null) => go
   ? `<button type="button" class="kpi kpi-go ${cls}" data-act="kgo" ${typeof go === 'string' ? `data-v="${go}"` : `data-st="${go.st}" data-day="${go.day || ''}"`} title="Voir le détail"><div class="l">${l}</div><div class="v">${v}</div><span class="kpi-arrow">›</span></button>`
   : `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+// Tsena / clients : nombre et montant (valeur des colis) — en cours, à programmer, livrés aujourd'hui, frais, argent chez les livreurs.
+function splitPanel(sp) {
+  const n = (o, k) => o?.[k] || 0;
+  const cell = (o, k, st, srcv, day = '', cid = '') => n(o, k)
+    ? `<button class="sp-cell" data-act="kgo" data-st="${st}" data-day="${day}" data-src="${srcv}" ${cid ? `data-cid="${cid}"` : ''}><b>${n(o, k)}</b><span>${ar(n(o, k + '_value'))}</span></button>`
+    : '<span class="muted">—</span>';
+  const row = (lbl, o, srcv, cls = '') => `<tr class="${cls}"><td class="sp-lbl">${lbl}</td><td>${cell(o, 'todo', 'pending', srcv)}</td><td>${cell(o, 'open', 'moving', srcv)}</td>
+    <td>${cell(o, 'done', 'delivered', srcv, 'today')}</td><td class="num">${ar(n(o, 'fees'))}</td><td class="num">${ar(n(o, 'cash'))}</td></tr>`;
+  const mini = (o, srcv, cid) => `<div class="sp-mini"><span class="tiny muted">En cours</span>${cell(o, 'open', 'moving', srcv, '', cid)}</div><div class="sp-mini"><span class="tiny muted">Livrés auj.</span>${cell(o, 'done', 'delivered', srcv, 'today', cid)}</div>`;
+  return `<div class="panel sp-panel"><div class="row between wrap"><h3>🛍️ Tsena / 👤 Clients</h3><span class="tiny muted">nombre de colis · valeur des marchandises — cliquez pour voir la liste</span></div>
+    <div class="tbl-wrap"><table class="tbl sp-tbl"><thead><tr><th>Origine</th><th>À programmer</th><th>En cours</th><th>Livrés aujourd'hui</th><th class="num">Frais du jour</th><th class="num">Argent chez les livreurs</th></tr></thead><tbody>
+      ${row('🛍️ Tsena Ampandrana', sp.tsena, 'tsena')}${row('👤 Autres clients', sp.client, 'client')}${row('Σ Total', sp.total, '', 'sp-total')}</tbody></table></div>
+    ${sp.couriers.length ? `<h4 style="margin:14px 0 6px">Par livreur</h4><div class="tbl-wrap"><table class="tbl sp-tbl"><thead><tr><th>Livreur</th><th>🛍️ Tsena</th><th>👤 Clients</th><th>Σ Total</th><th class="num">Frais du jour</th><th class="num">Argent à remettre</th></tr></thead><tbody>
+      ${sp.couriers.map((c) => `<tr><td class="sp-lbl">${vehIcon(c.vehicle)} ${esc(c.name)}</td><td>${mini(c.tsena, 'tsena', c.id)}</td><td>${mini(c.client, 'client', c.id)}</td><td>${mini(c.total, '', c.id)}</td>
+        <td class="num">${ar(n(c.total, 'fees'))}</td><td class="num">${ar(n(c.total, 'cash'))}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+}
 function bars(series, key, fmt = (v) => v) {
   const max = Math.max(1, ...series.map((s) => s[key] || 0));
   return `<div class="bars">${series.map((s) => `<div class="b" style="height:${((s[key] || 0) / max) * 100}%" title="${esc(s.label)} : ${fmt(s[key] || 0)}"><span>${s[key] ? fmt(s[key]) : ''}</span></div>`).join('')}</div>
@@ -331,6 +347,7 @@ const VIEWS = {
           <div class="tiny muted">→ ${esc(p.recipient_name || '')} · ${esc(p.drop_addr || '')}${p.to_pay ? ` · à encaisser ${ar(p.to_pay)}` : ''}</div></div>${p.courier_phone ? `<a class="btn sm" href="tel:${esc(p.courier_phone)}" onclick="event.stopPropagation()">📞 Appeler</a>` : ''}</div>`).join('')}
         ${holds.cash.map((c) => `<div class="ad-hold-row"><span class="ad-hold-h cash">${c.hours} h</span><div class="grow"><b>${esc(c.name)}</b> garde <b>${ar(c.cash)}</b> sans les remettre<div class="tiny muted">${c.parcels} colis · depuis ${dt(c.since)}</div></div>
           <a class="btn sm primary" href="#cash">Encaisser</a>${c.phone ? `<a class="btn sm" href="tel:${esc(c.phone)}">📞</a>` : ''}</div>`).join('')}</div>` : ''}
+      ${s.split ? splitPanel(s.split) : ''}
       <h3>📦 Colis du centre</h3><div class="kpis">
         ${kpi('Colis livrés aujourd\'hui', s.parcels.delivered_today || 0, '', { st: 'delivered', day: 'today' })}${kpi('Frais encaissés aujourd\'hui', ar(s.parcels.fees_today), '', { st: 'delivered', day: 'today' })}
         ${kpi('En cours', s.parcels.open || 0, '', { st: 'moving' })}${kpi('À programmer', s.parcels.pending || 0, s.parcels.pending ? 'alert' : '', { st: 'pending' })}
@@ -662,9 +679,9 @@ const VIEWS = {
   },
 
   async parcels() {
-    const day = sessionStorage.getItem('adm_pday') || '', st = sessionStorage.getItem('adm_pst') ?? 'open', qv = sessionStorage.getItem('adm_pq') || '', cv = sessionStorage.getItem('adm_pc') || '', pv = sessionStorage.getItem('adm_pp') || '';
+    const src = sessionStorage.getItem('adm_psrc') || '', day = sessionStorage.getItem('adm_pday') || '', st = sessionStorage.getItem('adm_pst') ?? 'open', qv = sessionStorage.getItem('adm_pq') || '', cv = sessionStorage.getItem('adm_pc') || '', pv = sessionStorage.getItem('adm_pp') || '';
     const [r, cs] = await Promise.all([
-      api('GET', `/api/admin/shipments?status=${st}&day=${day}&q=${encodeURIComponent(qv)}&courier_id=${cv}&paid=${pv}`),
+      api('GET', `/api/admin/shipments?status=${st}&day=${day}&src=${src}&q=${encodeURIComponent(qv)}&courier_id=${cv}&paid=${pv}`),
       api('GET', '/api/admin/users?role=courier&status=active')]);
     // Sobre : texte foncé, un seul repère de couleur par information (point ou trait), pas de fonds colorés.
     const ok = (b, yes, no) => `<span class="pt ${b ? 'ok' : 'no'}">${b ? yes : no}</span>`;
@@ -695,7 +712,7 @@ const VIEWS = {
         <select class="input" data-pf="courier"><option value="">Tous les livreurs</option><option value="none" ${cv === 'none' ? 'selected' : ''}>Sans livreur</option>${cs.users.map((u) => `<option value="${u.id}" ${cv === String(u.id) ? 'selected' : ''}>${vehIcon(u.vehicle)} ${esc(u.name)}</option>`).join('')}</select>
         <select class="input" data-pf="paid">${[['', 'Payé ou non'], ['unpaid', 'Non réglés'], ['paid', 'Tout réglé']].map(([v, l]) => `<option value="${v}" ${pv === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input class="input" data-pf="q" placeholder="Rechercher : réf., nom, téléphone, adresse" value="${esc(qv)}"><button class="hidden" data-act="pfilter">Filtrer</button></div>
-      <div class="pc-sum">${day === 'today' ? '<button class="chip-x" data-act="pday" title="Voir tous les jours">📅 Aujourd\'hui ✕</button>' : ''}<span><b>${tot.n}</b> colis</span>${tot.late ? `<span class="pc-late-n"><b>${tot.late}</b> en retard</span>` : ''}<span>Valeur livrée <b>${ar(tot.value)}</b></span><span>Frais <b>${ar(tot.fees)}</b></span>${cv && cv !== 'none' ? `<span>Part du livreur <b>${ar(tot.share)}</b></span>` : ''}<span>${tot.unpaid ? `<span class="pt no">${tot.unpaid} livraison(s) non payée(s)</span>` : '<span class="pt ok">Livraisons payées</span>'}</span></div>
+      <div class="pc-sum">${src ? `<button class="chip-x" data-act="psrc" title="Voir toutes les origines">${src === 'tsena' ? '🛍️ Tsena' : '👤 Clients'} ✕</button>` : ''}${day === 'today' ? '<button class="chip-x" data-act="pday" title="Voir tous les jours">📅 Aujourd\'hui ✕</button>' : ''}<span><b>${tot.n}</b> colis</span>${tot.late ? `<span class="pc-late-n"><b>${tot.late}</b> en retard</span>` : ''}<span>Valeur livrée <b>${ar(tot.value)}</b></span><span>Frais <b>${ar(tot.fees)}</b></span>${cv && cv !== 'none' ? `<span>Part du livreur <b>${ar(tot.share)}</b></span>` : ''}<span>${tot.unpaid ? `<span class="pt no">${tot.unpaid} livraison(s) non payée(s)</span>` : '<span class="pt ok">Livraisons payées</span>'}</span></div>
       <div class="tbl-wrap"><table class="tbl pc-tbl"><thead><tr><th>Colis</th><th>Expéditeur · récupération</th><th>Destinataire · livraison</th><th>Livreurs</th><th class="num">Valeur · frais</th><th>Argent</th><th>Statut</th></tr></thead><tbody>
       ${rows.map((x) => `<tr class="click ${x.late ? 'late' : ''}" data-act="parcel" data-id="${x.id}" data-ref="${esc(x.ref)}">
         <td><div class="pc-ref">${esc(x.ref)}</div><div class="pc-meta">${dt(x.created_at)}</div><div class="pc-tags">${x.from_tsena ? '<span>🛍️ Tsena</span>' : ''}${x.category ? `<span>${esc(x.category)}</span>` : ''}${x.fragile ? '<span>fragile</span>' : ''}${x.express ? '<span>express</span>' : ''}${x.province ? '<span>province</span>' : ''}${x.external_ref ? `<span title="N° de commande">${esc(x.external_ref)}</span>` : ''}</div></td>
@@ -995,9 +1012,11 @@ const actions = {
     sessionStorage.setItem('adm_pst', el.dataset.st); sessionStorage.setItem('adm_pday', el.dataset.day || '');
     ['adm_pq', 'adm_pc', 'adm_pp'].forEach((k) => sessionStorage.removeItem(k));
     if (el.dataset.cid) sessionStorage.setItem('adm_pc', el.dataset.cid);
+    sessionStorage.setItem('adm_psrc', el.dataset.src || '');
     if (view === 'parcels') show(); else location.hash = 'parcels';
   },
   pday: () => { sessionStorage.removeItem('adm_pday'); show(); },
+  psrc: () => { sessionStorage.removeItem('adm_psrc'); show(); },
   menu: () => $('#side').classList.toggle('open'),
   notifs: () => showNotifications(),
   profile: () => profileForm(),

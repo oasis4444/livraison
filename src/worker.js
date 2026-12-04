@@ -865,7 +865,31 @@ async function adminStats(ctx, env) {
       SUM(status = 'delivered' AND done_at >= ?) AS delivered_today, COALESCE(SUM(CASE WHEN status = 'delivered' AND done_at >= ? THEN fee END),0) AS fees_today,
       COALESCE(SUM(CASE WHEN status IN ('delivered','refused') AND cash_settled_at IS NULL THEN collected END),0) AS cash_with_couriers,
       SUM(status IN ('refused','cancelled') AND picked_at IS NOT NULL AND returned_at IS NULL) AS to_return FROM shipments`, t0, t0);
-  return json({ today, active, users, couriers, complaints, money, parcels });
+  // Tsena (logiciel de vente) d'un côté, autres clients de l'autre : nombres et montants, au total et par livreur.
+  const hasLinks = !!(await one(env, "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'tsena_links'"));
+  const src = hasLinks ? "CASE WHEN EXISTS (SELECT 1 FROM tsena_links tl WHERE tl.shipment_id = s.id) THEN 'tsena' ELSE 'client' END" : "'client'";
+  const val = 'COALESCE(s.value, s.declared_value, 0)';
+  const splitRows = await all(env, `SELECT ${src} AS src, s.courier_id AS cid,
+      SUM(s.status = 'pending') AS todo, COALESCE(SUM(CASE WHEN s.status = 'pending' THEN ${val} END), 0) AS todo_value,
+      SUM(s.status IN ('assigned','picked_up')) AS open, COALESCE(SUM(CASE WHEN s.status IN ('assigned','picked_up') THEN ${val} END), 0) AS open_value,
+      SUM(s.status = 'delivered' AND s.done_at >= ?) AS done, COALESCE(SUM(CASE WHEN s.status = 'delivered' AND s.done_at >= ? THEN ${val} END), 0) AS done_value,
+      COALESCE(SUM(CASE WHEN s.status = 'delivered' AND s.done_at >= ? THEN s.fee END), 0) AS fees,
+      COALESCE(SUM(CASE WHEN s.status IN ('delivered','refused') AND s.cash_settled_at IS NULL THEN s.collected END), 0) AS cash
+    FROM shipments s GROUP BY 1, 2`, t0, t0, t0);
+  const F = ['todo', 'todo_value', 'open', 'open_value', 'done', 'done_value', 'fees', 'cash'];
+  const add = (a, r) => { for (const k of F) a[k] = (a[k] || 0) + (r[k] || 0); return a; };
+  const split = { tsena: {}, client: {}, total: {}, couriers: [] };
+  const per = new Map();
+  for (const r of splitRows) {
+    add(split[r.src], r); add(split.total, r);
+    if (r.cid) { if (!per.has(r.cid)) per.set(r.cid, { id: r.cid, tsena: {}, client: {}, total: {} }); const c = per.get(r.cid); add(c[r.src], r); add(c.total, r); }
+  }
+  if (per.size) {
+    const names = await all(env, `SELECT u.id, u.name, c.vehicle FROM users u LEFT JOIN couriers c ON c.user_id = u.id WHERE u.id IN (${[...per.keys()].map(() => '?').join(',')})`, ...per.keys());
+    split.couriers = [...per.values()].map((c) => ({ ...c, name: names.find((n) => n.id === c.id)?.name || '—', vehicle: names.find((n) => n.id === c.id)?.vehicle }))
+      .filter((c) => c.total.open || c.total.done || c.total.cash).sort((a, b) => (b.total.open + b.total.done) - (a.total.open + a.total.done));
+  }
+  return json({ today, active, users, couriers, complaints, money, parcels, split });
 }
 
 async function adminLive(ctx, env) {

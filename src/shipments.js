@@ -343,7 +343,11 @@ export async function pickDeparture(env, s) {
   if (s.drop_lat == null || s.review) return null;
   const exclude = refusedBy(s);
   const P = s.pickup_lat != null ? [s.pickup_lat, s.pickup_lng] : null, D = [s.drop_lat, s.drop_lng];
-  const deps = (await departures(env)).filter((d) => !d.started && (!s.moto_only || d.vehicle === 'moto'));
+  const all0 = (await departures(env)).filter((d) => !d.started && (!s.moto_only || d.vehicle === 'moto'));
+  // Au même départ, le livreur attitré de l'axe passe avant celui qui couvre « toutes les axes » (ex. renfort moto) :
+  // le renfort ne reçoit un colis que si personne d'autre ne couvre l'adresse.
+  const span = {}; for (const d of all0) (span[d.courier_id] ||= new Set()).add(d.axe_id);
+  const deps = all0.map((d, i) => [d, i]).sort((a, b) => (a[0].departure_at - b[0].departure_at) || (span[a[0].courier_id].size - span[b[0].courier_id].size) || (a[1] - b[1])).map(([d]) => d);
   const direct = await legDeparture(env, P, D, exclude, deps);
   if (direct && (!P || direct.trip_id || inAxe(direct, P[0], P[1]))) return direct;
   const st = await settings(env);
@@ -1336,6 +1340,9 @@ async function adminList(ctx, env) {
   else if (st === 'cash') sql += " AND s.status IN ('delivered','refused') AND s.cash_settled_at IS NULL AND COALESCE(s.collected, 0) > 0"; // argent chez les livreurs
   else if (st === 'return') sql += " AND s.status IN ('refused','cancelled') AND s.picked_at IS NOT NULL AND s.returned_at IS NULL";
   else if (st) { sql += ' AND s.status = ?'; args.push(st); }
+  // Origine : commandes Tsena (logiciel de vente) ou autres clients
+  if (p.get('src') === 'tsena') sql += ' AND s.id IN (SELECT shipment_id FROM tsena_links)';
+  else if (p.get('src') === 'client') sql += " AND s.id NOT IN (SELECT shipment_id FROM tsena_links)";
   // « Aujourd'hui » (heure de Madagascar) : colis terminés depuis minuit
   if (p.get('day') === 'today') { const d0 = new Date(); d0.setUTCHours(-3, 0, 0, 0); let t0 = d0.getTime(); if (t0 > Date.now()) t0 -= 864e5; sql += ' AND s.done_at >= ?'; args.push(t0); }
   // Livreur : celui qui récupère, celui qui livre, ou le livreur actuel ; « none » = sans livreur.
