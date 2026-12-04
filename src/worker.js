@@ -1319,8 +1319,12 @@ async function adminEditUser(ctx, env) {
   const name = ctx.body.name != null ? str(ctx.body.name, { min: 2, max: 80, name: 'Nom' }) : u.name;
   const phone = ctx.body.phone ? normalizePhone(ctx.body.phone) : u.phone;
   if (phone !== u.phone && await one(env, 'SELECT id FROM users WHERE phone = ? AND id != ?', phone, u.id)) fail(409, 'phone_taken', 'Ce numéro est déjà utilisé par un autre compte');
+  if (u.role === 'courier' && ctx.body.cin !== undefined) str(ctx.body.cin, { min: 5, max: 30, name: 'Numéro CIN' });
+  emailOf(ctx.body.email);
   await run(env, 'UPDATE users SET name = ?, phone = ? WHERE id = ?', name, phone, u.id);
   if (ctx.body.email !== undefined) { await ensureEmailColumn(env); await run(env, 'UPDATE users SET email = ? WHERE id = ?', emailOf(ctx.body.email), u.id); }
+  // Livreur : numéro CIN modifiable
+  if (u.role === 'courier' && ctx.body.cin !== undefined) await run(env, 'UPDATE couriers SET cin = ? WHERE user_id = ?', str(ctx.body.cin, { min: 5, max: 30, name: 'Numéro CIN' }), u.id);
   if (phone !== u.phone) await run(env, 'DELETE FROM sessions WHERE user_id = ?', u.id); // reconnexion avec le nouveau numéro
   await audit(env, ctx, 'admin_user_edit', { id: u.id, name: name !== u.name ? name : undefined, phone: phone !== u.phone ? { from: u.phone, to: phone } : undefined });
   return json({ ok: true, user: { id: u.id, name, phone } });

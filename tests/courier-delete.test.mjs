@@ -44,3 +44,12 @@ test('colis en cours : refusé ; livré : archivé et numéro libéré', async (
   assert.equal((await call('POST', '/api/auth/login', { phone: '0399999992', password: 'admin123' })).status === 200, false);
   assert.equal((await call('POST', '/api/admin/users', { role: 'courier', name: 'Réutilise', phone: '0399999992', cin: 'AB12345', password: 'secret1' }, admin)).status, 201);
 });
+
+test('modifier le CIN d\'un livreur', async () => {
+  const id = await mk('+261399999993', 'Avec CIN');
+  db.prepare('UPDATE couriers SET cin = ? WHERE user_id = ?').run('OLD123', id);
+  assert.equal((await call('POST', `/api/admin/users/${id}/profile`, { name: 'Avec CIN', phone: '0399999993', cin: '12' }, admin)).status, 400);
+  assert.equal(db.prepare('SELECT cin FROM couriers WHERE user_id = ?').get(id).cin, 'OLD123');
+  assert.equal((await call('POST', `/api/admin/users/${id}/profile`, { name: 'Avec CIN', phone: '0399999993', cin: '101 211 345 678' }, admin)).status, 200);
+  assert.equal(db.prepare('SELECT cin FROM couriers WHERE user_id = ?').get(id).cin, '101 211 345 678');
+});

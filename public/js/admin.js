@@ -818,7 +818,7 @@ async function usersView(role) {
         ${u.status === 'pending' ? `<button class="btn sm danger" data-act="ustatus" data-id="${u.id}" data-s="rejected">Refuser</button>` : ''}
         ${u.status === 'active' ? `<button class="btn sm danger" data-act="ustatus" data-id="${u.id}" data-s="suspended">Suspendre</button>` : ''}
         ${isC && u.status === 'active' ? `<button class="btn sm" data-act="planning" data-id="${u.id}" data-name="${esc(u.name)}" data-veh="${u.vehicle || 'velo'}" title="Axes & horaires">🧭 Axes</button><button class="btn sm" data-act="tx" data-id="${u.id}" data-name="${esc(u.name)}" title="Opération">💰</button><button class="btn sm ${u.gps_on ? '' : 'ghost'}" data-act="gpsperm" data-id="${u.id}" data-name="${esc(u.name)}" title="GPS permanent (application fermée)">📡${u.gps_on ? (u.gps_seen > Date.now() - 600e3 ? ' 🟢' : ' ⚪') : ''}</button>` : ''}
-        <button class="btn sm ghost" data-act="uedit" data-id="${u.id}" data-name="${esc(u.name)}" data-phone="${esc(u.phone)}" data-email="${esc(u.email || '')}" title="Modifier le nom, le téléphone ou l'e-mail">✏️</button><button class="btn sm ghost" data-act="pwreset" data-id="${u.id}" data-name="${esc(u.name)}" title="Nouveau mot de passe">🔑</button>${isC ? `<button class="btn sm ghost" data-act="cdel" data-id="${u.id}" data-name="${esc(u.name)}" title="Supprimer ce livreur">🗑️</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11" class="muted">Aucun</td></tr>'}
+        <button class="btn sm ghost" data-act="uedit" data-id="${u.id}" data-name="${esc(u.name)}" data-phone="${esc(u.phone)}" data-email="${esc(u.email || '')}" data-role="${esc(u.role)}" data-cin="${esc(u.cin || '')}" title="Modifier le nom, le téléphone, l'e-mail${isC ? ' ou le CIN' : ''}">✏️</button><button class="btn sm ghost" data-act="pwreset" data-id="${u.id}" data-name="${esc(u.name)}" title="Nouveau mot de passe">🔑</button>${isC ? `<button class="btn sm ghost" data-act="cdel" data-id="${u.id}" data-name="${esc(u.name)}" title="Supprimer ce livreur">🗑️</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11" class="muted">Aucun</td></tr>'}
     </tbody></table></div>`;
 }
 
@@ -1112,6 +1112,7 @@ const actions = {
       <label class="field"><span>Nom complet</span><input class="input" name="name" value="${esc(el.dataset.name)}" required minlength="2"></label>
       <label class="field"><span>Téléphone (identifiant de connexion)</span><input class="input" name="phone" type="tel" value="${esc(phoneFmt(el.dataset.phone))}" required></label>
       <label class="field"><span>E-mail <small class="muted">(facultatif)</small></span><input class="input" name="email" type="email" value="${esc(el.dataset.email || '')}"></label>
+      ${el.dataset.role === 'courier' ? `<label class="field"><span>Numéro CIN</span><input class="input" name="cin" value="${esc(el.dataset.cin || '')}" required minlength="5" maxlength="30"></label>` : ''}
       <p class="tiny muted" style="margin:0">Si le numéro change, la personne est déconnectée et se reconnecte avec le nouveau numéro (même mot de passe).</p>
       <button class="btn primary block">Enregistrer</button></form>`);
     m.el.querySelector('[data-f]').onsubmit = async (e) => {
