@@ -4,7 +4,7 @@
 import { fail, json, str, int, normalizePhone, randomHex, hashPassword, haversineKm, now, csv, fmtDate } from './lib.js';
 import { q, one, all, run, settings, audit, notify, alertAdmins, inAxe, SLOT_SQL, slotRoute, courierAxeState } from './worker.js';
 import { matchTrip, logSync, nearest, simplify, rateLimit } from './trips.js';
-import { planWindows, nextWindows, centreShare, categoryOf, priceOf, catTable, zoneFee, tooBig } from './rules.js';
+import { planWindows, nextWindows, centreShare, categoryOf, priceOf, catTable, zoneFee, tooBig, farRules } from './rules.js';
 import { smsStep } from './sms.js';
 import { PAYOUT_METHODS, payoutOf, payoutAccounts, savePayoutDetails, payoutDetails } from './payouts.js';
 
@@ -434,13 +434,18 @@ export function parseSize(b) {
 }
 
 // Frais de base : selon la distance (zones) si les deux adresses sont localisées, sinon frais de l'axe / par défaut.
+// Destination en périphérie (loin du centre Alefa) : au moins le tarif « Périphérie » ; récupération éloignée : frais en plus.
+const CITY = [-18.9065, 47.5253]; // Analakely, si la position du centre n'est pas connue
 async function baseFee(env, st, plat, plng, dlat, dlng) {
+  const C = (await centrePoint(env).catch(() => null)) || CITY;
+  const far = farRules(st, { pickupKm: plat != null ? haversineKm(C[0], C[1], plat, plng) : null, dropKm: dlat != null ? haversineKm(C[0], C[1], dlat, dlng) : null });
+  const periph = (r) => (far.periph && r.base < far.periphFee ? { ...r, base: far.periphFee, zone: 'Périphérie' } : r);
   const fallback = await feeFor(env, dlat, dlng);
-  if (plat == null || dlat == null) return { base: fallback, km: null, zone: null, direct: false };
+  if (plat == null || dlat == null) return { ...periph({ base: fallback, km: null, zone: null, direct: false }), pickupFar: far.pickupFar };
   const km = Math.round(haversineKm(plat, plng, dlat, dlng) * Number(st.road_factor || 1.3) * 10) / 10;
   const direct = haversineKm(plat, plng, dlat, dlng) <= Number(st.direct_km || 0);
-  if (st.zones_enabled === '1') { const z = zoneFee(st, km); return { base: z.fee, km, zone: z.zone, direct }; }
-  return { base: direct ? Number(st.direct_fee || 2000) : fallback, km, zone: null, direct };
+  if (st.zones_enabled === '1') { const z = zoneFee(st, km); return { ...periph({ base: z.fee, km, zone: z.zone, direct }), pickupFar: far.pickupFar }; }
+  return { ...periph({ base: direct ? Number(st.direct_fee || 2000) : fallback, km, zone: null, direct }), pickupFar: far.pickupFar };
 }
 
 // ---------------------------------------------------------------- création (application, admin, API)
@@ -478,7 +483,7 @@ export async function createShipment(env, b, { sender, source, merchant = null, 
   // Livraison directe : récupération et livraison proches → un seul livreur, sans passer par le centre, tarif direct.
   const bf = await baseFee(env, st, plat, plng, dlat, dlng);
   const qty = Math.max(1, Math.min(50, Number(b.qty ?? b.quantity ?? 1) || 1));
-  const price = priceOf(st, { base: bf.base, zone: bf.zone, category, fragile, express, centreDrop, qty, cashValue: value_paid ? 0 : declared });
+  const price = priceOf(st, { base: bf.base, zone: bf.zone, pickupFar: bf.pickupFar, category, fragile, express, centreDrop, qty, cashValue: value_paid ? 0 : declared });
   let fee = price.fee;
   if (actor?.role === 'admin' && b.fee != null) fee = int(b.fee, { min: 0, max: 1_000_000, name: 'Frais' });
   const maxValue = Number(st.max_value || 300000);
@@ -567,7 +572,7 @@ async function quoteShipment(ctx, env) {
   const value = Number(b.value ?? b.declared_value ?? 0) || 0;
   const big = tooBig(st, category);
   if (big) fail(400, 'too_big', big);
-  const price = priceOf(st, { base: bf.base, zone: bf.zone, category, fragile: yes(b.fragile), express, centreDrop: yes(b.centre_drop) && ['L', 'XL'].includes(category) && !express,
+  const price = priceOf(st, { base: bf.base, zone: bf.zone, pickupFar: bf.pickupFar, category, fragile: yes(b.fragile), express, centreDrop: yes(b.centre_drop) && ['L', 'XL'].includes(category) && !express,
     qty: b.qty, cashValue: yes(b.value_paid) ? 0 : value });
   const direct = bf.direct, base = bf.base;
   const maxValue = Number(st.max_value || 300000);
@@ -584,6 +589,7 @@ async function conditions(ctx, env) {
     pickup_large: Number(st.pickup_fee_large), multi_discount: Number(st.multi_discount ?? 50), big_value: Number(st.big_value ?? 200000), big_value_pct: Number(st.big_value_pct ?? 1), xl_min: Number(st.xl_min_fee ?? 15000) },
     direct: { km: Number(st.direct_km), fee: Number(st.direct_fee) }, limits: { bike_kg: Number(st.bike_max_kg), moto_kg: Number(st.moto_max_kg), max_value: Number(st.max_value) },
     zones: st.zones_enabled === '1' ? [[1, Number(st.zone1_km), Number(st.zone1_fee)], [2, Number(st.zone2_km), Number(st.zone2_fee)], [3, Number(st.zone3_km), Number(st.zone3_fee)], [4, null, Number(st.zone4_fee)]] : null,
+    far: { periph_km: Number(st.periph_km ?? 8), periph_fee: Number(st.zone4_fee ?? 5000), far1_km: Number(st.pickup_far1_km ?? 8), far1_fee: Number(st.pickup_far1_fee ?? 1000), far2_km: Number(st.pickup_far2_km ?? 12), far2_fee: Number(st.pickup_far2_fee ?? 2000) },
     default_fee: Number(st.default_fee || 3000), max_attempts: Number(st.max_attempts ?? 2), centre_keep_days: Number(st.centre_keep_days ?? 7),
     liability_cap: Number(st.liability_cap) || null, centre_addr: st.centre_addr || '', support_phone: st.support_phone || '038 51 201 42' });
 }
@@ -1084,7 +1090,8 @@ async function pickup(ctx, env) {
     let lines = []; try { lines = JSON.parse(s.fee_detail || '[]'); } catch { /* ancien colis */ }
     const bl = lines.find((l) => String(l[0]).startsWith('Livraison'));
     const base = bl?.[1] ?? s.fee;
-    const pr = priceOf(st, { base, zone: bl ? (String(bl[0]).match(/\((.*)\)/) || [])[1] || null : null, category: cat, fragile: !!s.fragile, express: !!s.express, centreDrop: !!s.centre_drop,
+    const pf = lines.find((l) => l[0] === 'Récupération éloignée');
+    const pr = priceOf(st, { base, zone: bl ? (String(bl[0]).match(/\((.*)\)/) || [])[1] || null : null, pickupFar: pf?.[1] || 0, category: cat, fragile: !!s.fragile, express: !!s.express, centreDrop: !!s.centre_drop,
       qty: s.qty || 1, cashValue: s.value_paid ? 0 : value });
     catChange = { from: s.category || '?', to: cat, fee: pr.fee, lines: pr.lines, moto_only: pr.moto_only };
     fee = pr.fee;

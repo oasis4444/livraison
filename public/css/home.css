@@ -300,3 +300,4 @@
 .h-cover { padding: 8px 0 28px; }
 .h-cover img { display: block; width: 100%; height: auto; border-radius: 26px; box-shadow: 0 24px 50px -30px rgba(14, 53, 82, .55); }
 @media (max-width: 640px) { .h-cover img { border-radius: 16px; } }
+.h-far { margin: 14px auto 0; max-width: 760px; text-align: center; font-size: .92rem; color: var(--muted, #5b6b7b); }

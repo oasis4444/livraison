@@ -600,6 +600,9 @@ const VIEWS = {
           <div class="row">${f('zone2_km', 'Zone 2 : jusqu\'à (km)')}${f('zone2_fee', 'Frais (Ar)')}</div>
           <div class="row">${f('zone3_km', 'Zone 3 : jusqu\'à (km)')}${f('zone3_fee', 'Frais (Ar)')}</div>
           ${f('zone4_fee', 'Périphérie, au-delà (Ar)', 'Ou sur devis')}
+          ${f('periph_km', 'Périphérie : livraison à plus de (km du centre Alefa)', 'Au moins le tarif Périphérie, même si le trajet est court. 0 = désactivé')}
+          <div class="row">${f('pickup_far1_km', 'Récupération éloignée : à plus de (km du centre)')}${f('pickup_far1_fee', 'Frais de récupération (Ar)')}</div>
+          <div class="row">${f('pickup_far2_km', 'Très éloignée : à plus de (km du centre)')}${f('pickup_far2_fee', 'Frais de récupération (Ar)')}</div>
           <div class="row">${f('multi_discount', 'Plusieurs colis, même adresse (− %)', 'À partir du 2e colis')}${f('xl_min_fee', 'XL : devis minimum (Ar)')}</div>
           <div class="row">${f('big_value', 'Encaissement grosse valeur au-delà de (Ar)')}${f('big_value_pct', 'Supplément (%)')}</div></div>
         <div class="panel stack"><h3>Conditions générales</h3>

@@ -92,11 +92,25 @@ export function zoneFee(st, km) {
   const z = zones.find(([max]) => km <= max);
   return z ? { fee: z[1], zone: z[2] } : { fee: n('zone4_fee', 5000), zone: 'Périphérie' };
 }
-export function priceOf(st, { base, category, fragile = false, express = false, centreDrop = false, qty = 1, cashValue = 0, zone = null }) {
+// Périphérie et récupération éloignée, selon la distance (vol d'oiseau) au centre Alefa :
+// livraison au-delà de periph_km → au moins le tarif « Périphérie » ;
+// récupération au-delà de pickup_far1_km / pickup_far2_km → frais de récupération (1 000 / 2 000 Ar par défaut).
+export function farRules(st, { pickupKm = null, dropKm = null } = {}) {
+  const n = (k, d) => (st[k] === undefined || st[k] === '' ? d : Number(st[k]));
+  const periph = dropKm != null && n('periph_km', 8) > 0 && dropKm > n('periph_km', 8);
+  let pickupFar = 0;
+  if (pickupKm != null) {
+    if (n('pickup_far2_km', 12) > 0 && pickupKm > n('pickup_far2_km', 12)) pickupFar = n('pickup_far2_fee', 2000);
+    else if (n('pickup_far1_km', 8) > 0 && pickupKm > n('pickup_far1_km', 8)) pickupFar = n('pickup_far1_fee', 1000);
+  }
+  return { periph, periphFee: n('zone4_fee', 5000), pickupFar };
+}
+export function priceOf(st, { base, category, fragile = false, express = false, centreDrop = false, qty = 1, cashValue = 0, zone = null, pickupFar = 0 }) {
   const c = catTable(st).find((x) => x.k === category) || catTable(st)[0];
   const lines = [[zone ? `Livraison (${zone})` : 'Livraison', base]];
   if (c.fee) lines.push([`Catégorie ${c.k}`, c.fee]);
   if (['L', 'XL'].includes(c.k) && !centreDrop) lines.push(['Récupération (L/XL)', Number(st.pickup_fee_large ?? 2000)]);
+  if (pickupFar > 0 && !centreDrop) lines.push(['Récupération éloignée', pickupFar]);
   if (fragile) lines.push(['Fragile', Number(st.opt_fragile ?? 1000)]);
   if (express) lines.push(['Express', Number(st.opt_express ?? 2000)]);
   // Plusieurs colis pour la même adresse : −50 % sur les frais à partir du 2e colis.

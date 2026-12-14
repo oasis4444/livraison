@@ -1054,7 +1054,12 @@ async function adminPayment(ctx, env) {
   return json({ ok: true });
 }
 
+// Réglages « périphérie / récupération éloignée » (migration 0022) créés au besoin, pour pouvoir les modifier dans l'admin.
+async function ensureFarSettings(env) {
+  await run(env, "INSERT OR IGNORE INTO settings (key, value) VALUES ('periph_km', '8'), ('pickup_far1_km', '8'), ('pickup_far1_fee', '1000'), ('pickup_far2_km', '12'), ('pickup_far2_fee', '2000')");
+}
 async function adminSettingsGet(ctx, env) {
+  await ensureFarSettings(env);
   const st = Object.fromEntries(Object.entries(await settings(env)).filter(([k]) => !k.startsWith('tsena_'))); // jetons Tsena jamais renvoyés
   return json({ settings: st, zones: await all(env, 'SELECT * FROM zones ORDER BY id'), promos: await all(env, 'SELECT * FROM promos ORDER BY code') });
 }
@@ -1064,8 +1069,10 @@ const NUMERIC = ['commission_percent', 'subscription_monthly', 'base_fare', 'per
   'max_value', 'bike_max_kg', 'moto_max_kg', 'weight_free_kg', 'weight_step_kg', 'weight_step_fee', 'share_t1_max', 'share_t1', 'share_t2_max', 'share_t2', 'share_t3',
   'cat_s_kg', 'cat_s_cm', 'cat_s_fee', 'cat_m_kg', 'cat_m_cm', 'cat_m_fee', 'cat_l_kg', 'cat_l_cm', 'cat_l_fee', 'pickup_fee_large', 'opt_fragile', 'opt_express', 'opt_wait',
   'return_fee_percent', 'direct_km', 'direct_fee', 'late_hours', 'hold_hours', 'cash_alert_hours', 'cash_cap', 'cash_cap_hours', 'zone1_km', 'zone1_fee', 'zone2_km', 'zone2_fee', 'zone3_km', 'zone3_fee', 'zone4_fee',
-  'multi_discount', 'big_value', 'big_value_pct', 'xl_min_fee', 'max_attempts', 'centre_keep_days'];
+  'multi_discount', 'big_value', 'big_value_pct', 'xl_min_fee', 'max_attempts', 'centre_keep_days',
+  'periph_km', 'pickup_far1_km', 'pickup_far1_fee', 'pickup_far2_km', 'pickup_far2_fee'];
 async function adminSettingsPut(ctx, env) {
+  await ensureFarSettings(env);
   const cur = await settings(env);
   const stmts = [];
   for (const [k, v] of Object.entries(ctx.body.settings || {})) {
@@ -1503,6 +1510,9 @@ function tarifRows(st) {
     r('Zone de distance', 'Zone 3', n('zone3_fee', 4000), `${n('zone2_km', 7)} à ${n('zone3_km', 12)} km`);
     r('Zone de distance', 'Périphérie', n('zone4_fee', 5000), `plus de ${n('zone3_km', 12)} km`);
   } else r('Frais', 'Frais par défaut', n('default_fee', 3000), 'selon l\'axe');
+  if (n('periph_km', 8) > 0) r('Périphérie', 'Livraison loin du centre', n('zone4_fee', 5000), `minimum si la livraison est à plus de ${n('periph_km', 8)} km du centre Alefa`);
+  r('Récupération', 'Récupération éloignée', n('pickup_far1_fee', 1000), `à plus de ${n('pickup_far1_km', 8)} km du centre Alefa`);
+  r('Récupération', 'Récupération très éloignée', n('pickup_far2_fee', 2000), `à plus de ${n('pickup_far2_km', 12)} km du centre Alefa`);
   for (const k of ['s', 'm', 'l']) r('Taille', k.toUpperCase(), n(`cat_${k}_fee`, 0), `jusqu'à ${n(`cat_${k}_kg`, 0)} kg, ${n(`cat_${k}_cm`, 0)} cm${st[`cat_${k}_ex`] ? ` (${st[`cat_${k}_ex`]})` : ''}`);
   r('Option', 'Fragile', n('opt_fragile', 1000)); r('Option', 'Express (dans l\'heure)', n('opt_express', 2000)); r('Option', 'Attente > 10 min', n('opt_wait', 500));
   r('Option', 'Plusieurs colis même adresse', -n('multi_discount', 50), '% de réduction à partir du 2e');
