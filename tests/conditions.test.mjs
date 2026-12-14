@@ -54,7 +54,7 @@ test('conditions de transport : S, M, L seulement (vélo ou moto) ; au-delà, re
   assert.deepEqual(c.categories.map((x) => [x.k, x.kg, x.fee, x.vehicle]), [['S', 3, 0, 'velo'], ['M', 10, 1000, 'velo'], ['L', 25, 3000, 'moto'], ['XL', null, null, 'devis']]);
   assert.ok(!/ventilateur|micro/i.test(c.categories.map((x) => x.ex).join(' ')));
   assert.deepEqual(c.options, { fragile: 1000, express: 2000, wait: 500, return_percent: 50, pickup_large: 2000, multi_discount: 50, big_value: 200000, big_value_pct: 1, xl_min: 15000 });
-  assert.deepEqual(c.zones, [[1, 3, 2000], [2, 7, 3000], [3, 12, 4000], [4, null, 5000]]); assert.equal(c.version, '2026-11-24');
+  assert.deepEqual(c.zones, [[1, 3, 2000, 'Zone 1'], [2, 7, 3000, 'Zone 2'], [3, 12, 4000, 'Zone 3'], [4, 15, 5000, 'Périphérie'], [5, 25, 8000, 'Zone éloignée'], [6, null, 10000, 'Zone très éloignée']]); assert.equal(c.version, '2026-11-24');
   assert.deepEqual(c.limits, { bike_kg: 15, moto_kg: 30, max_value: 300000 });
 });
 
@@ -166,11 +166,12 @@ test('retour : destinataire injoignable après 2 tentatives → l\'expéditeur p
 
 test('zones de distance, plusieurs colis −50 %, grosse valeur +1 %, devis XL minimum 15 000', async () => {
   const q = (x) => call('POST', '/api/shipments/quote', { pickup_lat: A.lat, pickup_lng: A.lng, category: 'S', ...x }, client).then((r) => r.data);
-  // A → NEAR ≈ 0,9 km (zone 1), A → FAR ≈ 6 km (zone 2), ~10 km (zone 3), ~20 km (périphérie)
+  // A → NEAR ≈ 0,9 km (zone 1), A → FAR ≈ 6 km (zone 2), ~10 km (zone 3), ~22 km (zone éloignée), ~40 km (très éloignée)
   assert.equal((await q({ drop_lat: NEAR.lat, drop_lng: NEAR.lng })).fee, 2000);
   assert.equal((await q({ drop_lat: FAR.lat, drop_lng: FAR.lng })).zone, 'Zone 2');
   assert.equal((await q({ drop_lat: -18.84, drop_lng: 47.55 })).fee, 4000);
-  assert.equal((await q({ drop_lat: -18.76, drop_lng: 47.48 })).fee, 5000);
+  assert.equal((await q({ drop_lat: -18.76, drop_lng: 47.48 })).fee, 8000);
+  assert.equal((await q({ drop_lat: -18.65, drop_lng: 47.40 })).zone, 'Zone très éloignée');
   // 3 colis pour la même adresse : 3 000 + 2 × 1 500
   const m = await q({ drop_lat: FAR.lat, drop_lng: FAR.lng, qty: 3 });
   assert.equal(m.fee, 3000 + 3000); assert.match(m.lines.at(-1)[0], /2 colis en plus/);

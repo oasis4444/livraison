@@ -49,6 +49,20 @@ test('récupération éloignée : +2 000 Ar depuis Ambohidratrimo, +1 000 Ar dep
   assert.ok(!q.lines.some((l) => /Récupération/.test(l[0])));
 });
 
+test('zones éloignée et très éloignée (réglages comme en production : 3 / 6 / 8 km, Périphérie 6 000)', async () => {
+  db.exec("UPDATE settings SET value = CASE key WHEN 'zone1_km' THEN '3' WHEN 'zone2_km' THEN '6' WHEN 'zone3_km' THEN '8' WHEN 'zone4_fee' THEN '6000' ELSE value END");
+  let q = await est(ANALAKELY, AMBOHIDRATRIMO); // trajet ≈ 17 km
+  assert.equal(q.zone, 'Zone éloignée'); assert.equal(q.fee, 8000);
+  q = await est(ANALAKELY, [-18.6766, 47.4264]); // Ambohidratrimo nord, ≈ 33 km
+  assert.equal(q.zone, 'Zone très éloignée'); assert.equal(q.fee, 10000);
+  q = await est(ANALAKELY, TALATAMATY); // trajet ≈ 12 km
+  assert.equal(q.zone, 'Périphérie'); assert.equal(q.fee, 6000);
+  // trajet court mais destination éloignée du centre : tarif de la zone du lieu vu depuis le centre
+  q = await est([-18.8250, 47.4450], AMBOHIDRATRIMO);
+  assert.equal(q.zone, 'Zone éloignée'); assert.equal(q.lines[0][1], 8000);
+  db.exec("UPDATE settings SET value = CASE key WHEN 'zone1_km' THEN '10' WHEN 'zone2_km' THEN '20' WHEN 'zone3_km' THEN '30' WHEN 'zone4_fee' THEN '5000' WHEN 'zone4_km' THEN '40' WHEN 'zone5_km' THEN '50' ELSE value END");
+});
+
 test('réglable dans l\'admin (0 = désactivé) et affiché dans les conditions', async () => {
   const g = await call('GET', '/api/admin/settings', null, admin);
   assert.equal(g.data.settings.periph_km, '8');

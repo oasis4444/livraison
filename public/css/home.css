@@ -135,7 +135,7 @@
 .h-steps h3 { font-size: 1.15rem; margin-bottom: 8px; }
 .h-steps p { color: var(--hk2); font-size: .95rem; }
 
-.h-zones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.h-zones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .h-zone { background: #fff; border-radius: 20px; padding: 22px; box-shadow: 0 0 0 1px var(--hl); transition: transform .15s, box-shadow .15s; }
 .h-zone:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px var(--hl), 0 18px 34px -20px rgba(14, 53, 82, .4); }
 .h-zone.hl { background: var(--hf); color: #fff; box-shadow: none; }

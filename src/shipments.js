@@ -4,7 +4,7 @@
 import { fail, json, str, int, normalizePhone, randomHex, hashPassword, haversineKm, now, csv, fmtDate } from './lib.js';
 import { q, one, all, run, settings, audit, notify, alertAdmins, inAxe, SLOT_SQL, slotRoute, courierAxeState } from './worker.js';
 import { matchTrip, logSync, nearest, simplify, rateLimit } from './trips.js';
-import { planWindows, nextWindows, centreShare, categoryOf, priceOf, catTable, zoneFee, tooBig, farRules } from './rules.js';
+import { planWindows, nextWindows, centreShare, categoryOf, priceOf, catTable, zoneFee, tooBig, farRules, zoneTable } from './rules.js';
 import { smsStep } from './sms.js';
 import { PAYOUT_METHODS, payoutOf, payoutAccounts, savePayoutDetails, payoutDetails } from './payouts.js';
 
@@ -439,7 +439,10 @@ const CITY = [-18.9065, 47.5253]; // Analakely, si la position du centre n'est p
 async function baseFee(env, st, plat, plng, dlat, dlng) {
   const C = (await centrePoint(env).catch(() => null)) || CITY;
   const far = farRules(st, { pickupKm: plat != null ? haversineKm(C[0], C[1], plat, plng) : null, dropKm: dlat != null ? haversineKm(C[0], C[1], dlat, dlng) : null });
-  const periph = (r) => (far.periph && r.base < far.periphFee ? { ...r, base: far.periphFee, zone: 'Périphérie' } : r);
+  // Livraison loin du centre : au moins la zone du lieu de livraison vu depuis le centre (Périphérie, Zone éloignée ou très éloignée).
+  const minZ = far.periph ? zoneFee(st, far.dropKm * Number(st.road_factor || 1.3)) : null;
+  const min = minZ && minZ.fee > far.periphFee ? minZ : { fee: far.periphFee, zone: 'Périphérie' };
+  const periph = (r) => (far.periph && r.base < min.fee ? { ...r, base: min.fee, zone: min.zone } : r);
   const fallback = await feeFor(env, dlat, dlng);
   if (plat == null || dlat == null) return { ...periph({ base: fallback, km: null, zone: null, direct: false }), pickupFar: far.pickupFar };
   const km = Math.round(haversineKm(plat, plng, dlat, dlng) * Number(st.road_factor || 1.3) * 10) / 10;
@@ -588,7 +591,7 @@ async function conditions(ctx, env) {
   return json({ version: st.terms_version || null, categories: catTable(st), options: { fragile: Number(st.opt_fragile), express: Number(st.opt_express), wait: Number(st.opt_wait), return_percent: Number(st.return_fee_percent),
     pickup_large: Number(st.pickup_fee_large), multi_discount: Number(st.multi_discount ?? 50), big_value: Number(st.big_value ?? 200000), big_value_pct: Number(st.big_value_pct ?? 1), xl_min: Number(st.xl_min_fee ?? 15000) },
     direct: { km: Number(st.direct_km), fee: Number(st.direct_fee) }, limits: { bike_kg: Number(st.bike_max_kg), moto_kg: Number(st.moto_max_kg), max_value: Number(st.max_value) },
-    zones: st.zones_enabled === '1' ? [[1, Number(st.zone1_km), Number(st.zone1_fee)], [2, Number(st.zone2_km), Number(st.zone2_fee)], [3, Number(st.zone3_km), Number(st.zone3_fee)], [4, null, Number(st.zone4_fee)]] : null,
+    zones: st.zones_enabled === '1' ? zoneTable(st).map((z) => [z.n, z.km, z.fee, z.zone]) : null,
     far: { periph_km: Number(st.periph_km ?? 8), periph_fee: Number(st.zone4_fee ?? 5000), far1_km: Number(st.pickup_far1_km ?? 8), far1_fee: Number(st.pickup_far1_fee ?? 1000), far2_km: Number(st.pickup_far2_km ?? 12), far2_fee: Number(st.pickup_far2_fee ?? 2000) },
     default_fee: Number(st.default_fee || 3000), max_attempts: Number(st.max_attempts ?? 2), centre_keep_days: Number(st.centre_keep_days ?? 7),
     liability_cap: Number(st.liability_cap) || null, centre_addr: st.centre_addr || '', support_phone: st.support_phone || '038 51 201 42' });

@@ -42,12 +42,14 @@ Dingana : mamorona ny fandefasana ny mpandefa → omen'ny admin livreur → alai
 - Zone 1 : jusqu'à ${z[0][0]} km → ${ar(z[0][1])}
 - Zone 2 : de ${z[0][0]} à ${z[1][0]} km → ${ar(z[1][1])}
 - Zone 3 : de ${z[1][0]} à ${z[2][0]} km → ${ar(z[2][1])}
-- Périphérie : plus de ${z[2][0]} km → ${ar(z4)} (ou sur devis)
+- Périphérie : de ${z[2][0]} à ${n('zone4_km', 15)} km → ${ar(z4)}
+- Zone éloignée : de ${n('zone4_km', 15)} à ${n('zone5_km', 25)} km → ${ar(n('zone5_fee', 8000))}
+- Zone très éloignée : plus de ${n('zone5_km', 25)} km → ${ar(n('zone6_fee', 10000))} (ou sur devis)
 Le tarif minimum est donc ${ar(z[0][1])} (« à partir de ${ar(z[0][1])} »).` : `Les frais suivent l'axe du livreur ; frais par défaut ${ar(n('default_fee', 3000))}.`}
 Suppléments de taille : ${cats.map((c) => `${c.k} ${c.fee ? `+${ar(c.fee)}` : 'inclus'}`).join(', ')}.
 Options : fragile +${ar(n('opt_fragile', 1000))} ; express +${ar(n('opt_express', 2000))} ; attente de plus de 10 minutes chez le destinataire +${ar(n('opt_wait', 500))} ; plusieurs colis à la même adresse : −${n('multi_discount', 50)} % sur les frais à partir du 2e ; encaissement d'une marchandise de plus de ${ar(n('big_value', 200000))} : +${n('big_value_pct', 1)} %.
 Récupération : gratuite pour S et M ; pour L : +${ar(n('pickup_fee_large', 2000))}, ou dépôt gratuit au centre par l'expéditeur.
-Périphérie : livraison à plus de ${n('periph_km', 8)} km du centre Alefa (Ambohidratrimo, Ivato, Talatamaty…) → au moins ${ar(z4)}, même si le trajet est court.
+Périphérie : livraison à plus de ${n('periph_km', 8)} km du centre Alefa (Ambohidratrimo, Ivato, Talatamaty…) → au moins ${ar(z4)} (ou le tarif de la zone éloignée / très éloignée du lieu de livraison vu depuis le centre), même si le trajet est court.
 Récupération éloignée : lieu de récupération à plus de ${n('pickup_far1_km', 8)} km du centre → +${ar(n('pickup_far1_fee', 1000))} ; à plus de ${n('pickup_far2_km', 12)} km → +${ar(n('pickup_far2_fee', 2000))}.
 Exemple : un colis M livré à 5 km = ${zonesOn ? `${ar(z[1][1])} + ${ar(cats[1]?.fee || 0)} = ${ar(z[1][1] + (cats[1]?.fee || 0))}` : 'frais de l\'axe + supplément M'}.
 

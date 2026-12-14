@@ -1056,7 +1056,7 @@ async function adminPayment(ctx, env) {
 
 // Réglages « périphérie / récupération éloignée » (migration 0022) créés au besoin, pour pouvoir les modifier dans l'admin.
 async function ensureFarSettings(env) {
-  await run(env, "INSERT OR IGNORE INTO settings (key, value) VALUES ('periph_km', '8'), ('pickup_far1_km', '8'), ('pickup_far1_fee', '1000'), ('pickup_far2_km', '12'), ('pickup_far2_fee', '2000')");
+  await run(env, "INSERT OR IGNORE INTO settings (key, value) VALUES ('periph_km', '8'), ('pickup_far1_km', '8'), ('pickup_far1_fee', '1000'), ('pickup_far2_km', '12'), ('pickup_far2_fee', '2000'), ('zone4_km', '15'), ('zone5_km', '25'), ('zone5_fee', '8000'), ('zone6_fee', '10000')");
 }
 async function adminSettingsGet(ctx, env) {
   await ensureFarSettings(env);
@@ -1070,7 +1070,7 @@ const NUMERIC = ['commission_percent', 'subscription_monthly', 'base_fare', 'per
   'cat_s_kg', 'cat_s_cm', 'cat_s_fee', 'cat_m_kg', 'cat_m_cm', 'cat_m_fee', 'cat_l_kg', 'cat_l_cm', 'cat_l_fee', 'pickup_fee_large', 'opt_fragile', 'opt_express', 'opt_wait',
   'return_fee_percent', 'direct_km', 'direct_fee', 'late_hours', 'hold_hours', 'cash_alert_hours', 'cash_cap', 'cash_cap_hours', 'zone1_km', 'zone1_fee', 'zone2_km', 'zone2_fee', 'zone3_km', 'zone3_fee', 'zone4_fee',
   'multi_discount', 'big_value', 'big_value_pct', 'xl_min_fee', 'max_attempts', 'centre_keep_days',
-  'periph_km', 'pickup_far1_km', 'pickup_far1_fee', 'pickup_far2_km', 'pickup_far2_fee'];
+  'periph_km', 'pickup_far1_km', 'pickup_far1_fee', 'pickup_far2_km', 'pickup_far2_fee', 'zone4_km', 'zone5_km', 'zone5_fee', 'zone6_fee'];
 async function adminSettingsPut(ctx, env) {
   await ensureFarSettings(env);
   const cur = await settings(env);
@@ -1508,9 +1508,11 @@ function tarifRows(st) {
     r('Zone de distance', 'Zone 1', n('zone1_fee', 2000), `jusqu'à ${n('zone1_km', 3)} km`);
     r('Zone de distance', 'Zone 2', n('zone2_fee', 3000), `${n('zone1_km', 3)} à ${n('zone2_km', 7)} km`);
     r('Zone de distance', 'Zone 3', n('zone3_fee', 4000), `${n('zone2_km', 7)} à ${n('zone3_km', 12)} km`);
-    r('Zone de distance', 'Périphérie', n('zone4_fee', 5000), `plus de ${n('zone3_km', 12)} km`);
+    r('Zone de distance', 'Périphérie', n('zone4_fee', 5000), `${n('zone3_km', 12)} à ${n('zone4_km', 15)} km`);
+    r('Zone de distance', 'Zone éloignée', n('zone5_fee', 8000), `${n('zone4_km', 15)} à ${n('zone5_km', 25)} km`);
+    r('Zone de distance', 'Zone très éloignée', n('zone6_fee', 10000), `plus de ${n('zone5_km', 25)} km`);
   } else r('Frais', 'Frais par défaut', n('default_fee', 3000), 'selon l\'axe');
-  if (n('periph_km', 8) > 0) r('Périphérie', 'Livraison loin du centre', n('zone4_fee', 5000), `minimum si la livraison est à plus de ${n('periph_km', 8)} km du centre Alefa`);
+  if (n('periph_km', 8) > 0) r('Périphérie', 'Livraison loin du centre', n('zone4_fee', 5000), `minimum si la livraison est à plus de ${n('periph_km', 8)} km du centre Alefa (ou le tarif de la zone éloignée / très éloignée du lieu de livraison)`);
   r('Récupération', 'Récupération éloignée', n('pickup_far1_fee', 1000), `à plus de ${n('pickup_far1_km', 8)} km du centre Alefa`);
   r('Récupération', 'Récupération très éloignée', n('pickup_far2_fee', 2000), `à plus de ${n('pickup_far2_km', 12)} km du centre Alefa`);
   for (const k of ['s', 'm', 'l']) r('Taille', k.toUpperCase(), n(`cat_${k}_fee`, 0), `jusqu'à ${n(`cat_${k}_kg`, 0)} kg, ${n(`cat_${k}_cm`, 0)} cm${st[`cat_${k}_ex`] ? ` (${st[`cat_${k}_ex`]})` : ''}`);

@@ -50,8 +50,8 @@ export function fullHtml(c) {
     <h3>Article 2 — Tarifs selon la distance</h3>
     <p>La récupération chez l'expéditeur est gratuite pour les colis S et M. Les frais de livraison dépendent de la distance entre le lieu de récupération et le lieu de livraison :</p>
     ${zones.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zone</th><th>Distance</th><th>Frais (colis S)</th></tr></thead><tbody>
-      ${zones.map(([n, km, fee], i) => `<tr><td>${km == null ? 'Périphérie' : `Zone ${n}`}</td><td>${km == null ? `plus de ${zones[i - 1][1]} km` : i ? `de ${zones[i - 1][1]} à ${km} km` : `jusqu'à ${km} km`}</td><td>${ar(fee)}${km == null ? ' ou sur devis' : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p>Frais de livraison : ${ar(c.default_fee)} (selon l'axe).</p>`}
-    ${c.far ? `<p><b>Périphérie :</b> une livraison à plus de ${c.far.periph_km} km du centre Alefa (Ambohidratrimo, Ivato, Talatamaty…) coûte au moins ${ar(c.far.periph_fee)}, quelle que soit la distance du trajet.</p>
+      ${zones.map(([n, km, fee, name], i) => `<tr><td>${name || (km == null ? 'Périphérie' : `Zone ${n}`)}</td><td>${km == null ? `plus de ${zones[i - 1][1]} km` : i ? `de ${zones[i - 1][1]} à ${km} km` : `jusqu'à ${km} km`}</td><td>${ar(fee)}${km == null ? ' ou sur devis' : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p>Frais de livraison : ${ar(c.default_fee)} (selon l'axe).</p>`}
+    ${c.far ? `<p><b>Périphérie :</b> une livraison à plus de ${c.far.periph_km} km du centre Alefa (Ambohidratrimo, Ivato, Talatamaty…) coûte au moins ${ar(c.far.periph_fee)} (ou le tarif de sa zone éloignée / très éloignée vue depuis le centre), quelle que soit la distance du trajet.</p>
     <p><b>Récupération éloignée :</b> si le lieu de récupération est à plus de ${c.far.far1_km} km du centre Alefa, la récupération coûte ${ar(c.far.far1_fee)} ; à plus de ${c.far.far2_km} km, ${ar(c.far.far2_fee)}.</p>` : ''}
     <p>La distance est calculée automatiquement par l'application. Le montant total est toujours affiché avant la validation de l'envoi.</p>
     <h3>Article 3 — Catégories de taille et de poids</h3>

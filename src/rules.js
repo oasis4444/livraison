@@ -86,11 +86,18 @@ export function categoryOf(st, { category = null, weight = null, dims = null } =
 }
 // Prix : base (axe / défaut, ou tarif direct si récupération et livraison proches) + catégorie + options.
 // Frais de livraison selon la distance (zones réglables) : ≤ 3 km 2 000, ≤ 7 km 3 000, ≤ 12 km 4 000, au-delà 5 000.
+// Zones de distance (trajet) : Zone 1, 2, 3, Périphérie, Zone éloignée, Zone très éloignée (au-delà).
+export const ZONE_NAMES = ['Zone 1', 'Zone 2', 'Zone 3', 'Périphérie', 'Zone éloignée', 'Zone très éloignée'];
+export function zoneTable(st) {
+  const n = (k, d) => (st[k] === undefined || st[k] === '' ? d : Number(st[k]));
+  return [[n('zone1_km', 3), n('zone1_fee', 2000)], [n('zone2_km', 7), n('zone2_fee', 3000)], [n('zone3_km', 12), n('zone3_fee', 4000)],
+    [n('zone4_km', 15), n('zone4_fee', 5000)], [n('zone5_km', 25), n('zone5_fee', 8000)], [null, n('zone6_fee', 10000)]]
+    .map(([km, fee], i) => ({ n: i + 1, km, fee, zone: ZONE_NAMES[i] }));
+}
 export function zoneFee(st, km) {
-  const n = (k, d) => Number(st[k] ?? d);
-  const zones = [[n('zone1_km', 3), n('zone1_fee', 2000), 'Zone 1'], [n('zone2_km', 7), n('zone2_fee', 3000), 'Zone 2'], [n('zone3_km', 12), n('zone3_fee', 4000), 'Zone 3']];
-  const z = zones.find(([max]) => km <= max);
-  return z ? { fee: z[1], zone: z[2] } : { fee: n('zone4_fee', 5000), zone: 'Périphérie' };
+  const t = zoneTable(st);
+  const z = t.find((r) => r.km != null && km <= r.km) || t[t.length - 1];
+  return { fee: z.fee, zone: z.zone };
 }
 // Périphérie et récupération éloignée, selon la distance (vol d'oiseau) au centre Alefa :
 // livraison au-delà de periph_km → au moins le tarif « Périphérie » ;
@@ -103,7 +110,7 @@ export function farRules(st, { pickupKm = null, dropKm = null } = {}) {
     if (n('pickup_far2_km', 12) > 0 && pickupKm > n('pickup_far2_km', 12)) pickupFar = n('pickup_far2_fee', 2000);
     else if (n('pickup_far1_km', 8) > 0 && pickupKm > n('pickup_far1_km', 8)) pickupFar = n('pickup_far1_fee', 1000);
   }
-  return { periph, periphFee: n('zone4_fee', 5000), pickupFar };
+  return { periph, periphFee: n('zone4_fee', 5000), pickupFar, dropKm };
 }
 export function priceOf(st, { base, category, fragile = false, express = false, centreDrop = false, qty = 1, cashValue = 0, zone = null, pickupFar = 0 }) {
   const c = catTable(st).find((x) => x.k === category) || catTable(st)[0];
