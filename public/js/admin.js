@@ -59,7 +59,8 @@ export async function mount(el) {
   root.innerHTML = `<div class="admin ad">
     <aside class="side" id="side"><a class="logo" href="#dash"><img src="/icon.svg" alt=""><span>Alefa<i class="brand-mg"><b>.</b>mg</i></span></a><div class="ad-label">Administration</div><nav id="nav"></nav>
       <div class="ad-me"><span class="ad-av">${esc(initials(u.name))}</span><div><b>${esc(u.name)}</b><small>${esc(phoneFmt(u.phone))}</small></div>
-        <button data-act="profile" title="Profil">${aic('gear')}</button><button data-act="logout" title="Déconnexion">${aic('out')}</button></div></aside>
+        <button data-act="profile" title="Mon compte : numéro et mot de passe">${aic('gear')}</button><button data-act="logout" title="Déconnexion">${aic('out')}</button></div>
+      <button class="ad-acc" data-act="profile">${aic('gear')} Mon compte : numéro et mot de passe</button></aside>
     <div class="side-back" data-act="menu"></div>
     <main class="main" id="main"></main>
   </div>`;
@@ -573,7 +574,7 @@ const VIEWS = {
     const r = await api('GET', '/api/admin/settings');
     const s = r.settings;
     const f = (k, l, help = '', type = 'number') => `<label class="field"><span>${l}</span><input class="input" type="${type}" data-s="${k}" value="${esc(s[k])}" step="any">${help ? `<span class="tiny muted">${help}</span>` : ''}</label>`;
-    main.innerHTML = head('Paramètres', '<button class="btn primary" data-act="savesettings">Enregistrer</button>') + `
+    main.innerHTML = head('Paramètres', '<button class="btn" data-act="profile">Mon compte : numéro et mot de passe</button> <button class="btn primary" data-act="savesettings">Enregistrer</button>') + `
       <div class="grid2"><div class="stack">
         <div class="panel stack"><h3>Commission</h3>
           <label class="field"><span>Modèle</span><select class="input" data-s="commission_mode"><option value="percent" ${s.commission_mode === 'percent' ? 'selected' : ''}>Pourcentage par livraison</option><option value="subscription" ${s.commission_mode === 'subscription' ? 'selected' : ''}>Abonnement mensuel</option></select></label>

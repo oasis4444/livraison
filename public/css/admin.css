@@ -175,3 +175,6 @@
 .sp-cell { white-space: nowrap; }
 .sp-mini { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0; min-width: 150px; }
 .sp-mini > span { white-space: nowrap; }
+.ad .ad-acc { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 9px 12px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px; background: transparent; color: rgba(255, 255, 255, .85); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; text-align: left; }
+.ad .ad-acc:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.ad .ad-acc svg { width: 16px; height: 16px; flex: none; }
