@@ -30,13 +30,13 @@ export async function mount(el) {
   const more = [['support', 'chat', L2('Service client', 'Sampana mpanjifa')], ['terms', 'book', L2('Conditions et tarifs', 'Fepetra sy saran-dalana')], ['profile', 'user', L2('Profil', 'Mombamomba')]];
   root.className = 'sp';
   root.innerHTML = `<aside class="sp-side">
-      <a class="sp-logo" href="/"><img src="/icon.svg" alt="" width="34" height="34"><span>Alefa<i class="brand-mg"><b>.</b>mg</i></span></a>
+      <a class="sp-logo" href="/"><img src="/icon.svg" alt="" width="34" height="34"><span>Colis<i class="brand-mg"><b>.</b>mg</i></span></a>
       <div class="sp-label">${L2('Espace client', 'Toeran\'ny mpanjifa')}</div>
       <nav>${navs.map(([k, i, l]) => `<button data-nav="${k}">${ic(i)}<span>${l}</span></button>`).join('')}<hr>${more.map(([k, i, l]) => `<button data-nav="${k}">${ic(i)}<span>${l}</span></button>`).join('')}</nav>
       <div class="sp-me"><span class="sp-av">${esc(initials(u.name))}</span><div><b>${esc(u.name)}</b><small>${esc(phoneFmt(u.phone))}</small></div><button data-out title="${L2('Déconnexion', 'Hivoaka')}">${ic('out')}</button></div>
     </aside>
     <div class="sp-main">
-      <header class="sp-top"><a class="sp-logo m" href="/"><img src="/icon.svg" alt="" width="30" height="30"><span>Alefa<i class="brand-mg"><b>.</b>mg</i></span></a><div class="grow"></div>
+      <header class="sp-top"><a class="sp-logo m" href="/"><img src="/icon.svg" alt="" width="30" height="30"><span>Colis<i class="brand-mg"><b>.</b>mg</i></span></a><div class="grow"></div>
         <button class="sp-bell" data-nav="notifs" aria-label="Notifications">${ic('bell')}<span class="sp-dot hidden" data-unread></span></button>
         <button class="sp-chip" data-nav="profile"><span class="sp-av">${esc(initials(u.name))}</span><span>${esc(u.name.split(' ')[0])}</span></button></header>
       <main data-main></main>
@@ -58,7 +58,7 @@ export async function mount(el) {
   startNotifications(() => { if (['home', 'parcels'].includes(view)) render(); });
   const bub = chatBubble('user', { cls: 'sp-bub', poll: async () => (await api('GET', '/api/support/unread')).unread, onOpen: () => { bub.setCount(0); supportChat(); } });
   window.addEventListener('popstate', () => { const h = location.hash.slice(1).split('/'); go(h[0] || 'home', { id: h[1] }, true); });
-  // Lien « Alefa » depuis un logiciel de vente : nouvel envoi déjà rempli.
+  // Lien « Colis.mg » depuis un logiciel de vente : nouvel envoi déjà rempli.
   const pending = sessionStorage.getItem('alefa_send');
   if (pending) { sessionStorage.removeItem('alefa_send'); return go('new', { prefill: Object.fromEntries(new URLSearchParams(pending)) }); }
   const h = location.hash.slice(1).split('/');
@@ -215,7 +215,7 @@ async function trackPage(id) {
           ${s.delivery_pin && ['pending', 'assigned', 'picked_up'].includes(s.status) && mine === 'sender' ? `<div class="sp-pin"><small>${L2('Code PIN du destinataire', 'Kaody PIN an\'ny mpandray')}</small><b>${esc(s.delivery_pin)}</b></div>` : ''}
           <div class="sp-acts"><button class="sp-btn line grow" data-chat>${L2('Discuter', 'Hiresaka')}</button>${s.courier && !s.courier_hidden && ['assigned', 'picked_up'].includes(s.status) ? `<button class="sp-btn sun grow" data-callc>${L2('Appeler le livreur', 'Antsoy ny livreur')}</button>` : ''}</div>
           <div class="sp-acts"><button class="sp-btn dark grow" data-more>${L2('Actions et preuves', 'Hetsika sy porofo')}</button>
-            ${s.track_token ? `<a class="sp-btn line" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(`Alefa ${s.ref} : ${location.origin}/suivi/${s.track_token}`)}">${L2('Envoyer le suivi', 'Alefaso ny rohy')}</a>` : ''}</div>
+            ${s.track_token ? `<a class="sp-btn line" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(`Colis.mg ${s.ref} : ${location.origin}/suivi/${s.track_token}`)}">${L2('Envoyer le suivi', 'Alefaso ny rohy')}</a>` : ''}</div>
         </div>
       </div>
     </div></div>`;
@@ -230,7 +230,7 @@ async function trackPage(id) {
     const tl = main.querySelector('[data-tl]'); if (!tl) return;
     if (r?.where) main.querySelector('[data-where]').innerHTML = whereCard(r.where, r.team || s.team);
     const items = r?.timeline || [{ k: 'received', label: L2('Commande reçue', 'Voaray ny baiko'), at: s.created_at }, { k: 'picked', label: L2('Récupéré', 'Nalaina'), at: s.picked_at }, { k: 'delivered', label: L2('Livré', 'Tonga'), at: s.done_at }];
-    const TL = { received: L2('Envoi enregistré', 'Voaray ny fandefasana'), picked: L2('Colis récupéré', 'Nalaina ny colis'), centre: L2('Au centre Alefa', 'Ao amin\'ny centre Alefa'), delivery: L2('En livraison', 'Eo am-panaterana'), delivered: L2('Livré', 'Tonga') };
+    const TL = { received: L2('Envoi enregistré', 'Voaray ny fandefasana'), picked: L2('Colis récupéré', 'Nalaina ny colis'), centre: L2('Au centre Colis.mg', 'Ao amin\'ny centre Colis.mg'), delivery: L2('En livraison', 'Eo am-panaterana'), delivered: L2('Livré', 'Tonga') };
     const cur = items.findIndex((x) => !x.at);
     tl.innerHTML = items.map((x, i) => `<li class="${x.at ? 'done' : i === cur ? 'now' : ''}"><i>${x.at ? ic('check') : i + 1}</i><div><b>${esc(x.k === 'delivered' && /^Refus/.test(x.label) ? x.label : TL[x.k] || x.label)}</b><small>${x.at ? dt(x.at) : i === cur ? L2('Prochaine étape', 'Dingana manaraka') : ''}</small></div></li>`).join('');
     const eta = r?.eta && !r.confirmed ? Math.max(1, Math.round((r.eta - Date.now()) / 60e3)) : null;

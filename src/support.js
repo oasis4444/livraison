@@ -53,7 +53,7 @@ async function reply(ctx, env) {
   const body = str(ctx.body.body, { min: 1, max: 1000, name: 'Message' });
   await run(env, 'INSERT INTO support_messages (user_id, author_id, from_centre, body, at, read_centre) VALUES (?,?,1,?,?,1)', uid, ctx.user.id, body, now());
   await run(env, 'UPDATE support_messages SET read_centre = 1 WHERE user_id = ? AND from_centre = 0', uid);
-  await notify(env, [uid], 'support', '💬 Service client Alefa', body.slice(0, 140));
+  await notify(env, [uid], 'support', '💬 Service client Colis.mg', body.slice(0, 140));
   return json({ ok: true }, 201);
 }
 // Client ou livreur : réponses du service client pas encore lues (pastille de la bulle de discussion).

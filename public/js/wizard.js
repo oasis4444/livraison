@@ -98,7 +98,7 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
     ${f.pay !== 'none' ? `<label class="wz-f"><span>${L2('Valeur de la marchandise (Ar)', 'Vidin\'ny entana (Ar)')}</span><input data-k="value" inputmode="numeric" value="${esc(f.value)}" placeholder="25000"></label>` : ''}
     <div class="wz-explain">${f.pay === 'mm' || f.prov
       ? L2(`Les frais de livraison sont payés <b>au livreur à la récupération</b>${f.prov ? ' (envoi en province)' : ''}.`, `Aloa amin'ny livreur <b>rehefa haka ny entana</b> ny saran-dalana${f.prov ? ' (faritany)' : ''}.`)
-      : L2('Le destinataire paie <b>les frais de livraison</b>' + (f.pay === 'cash' ? ' <b>et la marchandise</b>' : '') + ' au livreur, en espèces ou Mobile Money. Alefa vous reverse la valeur encaissée.', 'Ny mpandray no mandoa <b>ny saran-dalana</b>' + (f.pay === 'cash' ? ' <b>sy ny vidin\'ny entana</b>' : '') + ' amin\'ny livreur. Averin\'ny Alefa aminao ny vola voaray.')}</div>
+      : L2('Le destinataire paie <b>les frais de livraison</b>' + (f.pay === 'cash' ? ' <b>et la marchandise</b>' : '') + ' au livreur, en espèces ou Mobile Money. Colis.mg vous reverse la valeur encaissée.', 'Ny mpandray no mandoa <b>ny saran-dalana</b>' + (f.pay === 'cash' ? ' <b>sy ny vidin\'ny entana</b>' : '') + ' amin\'ny livreur. Averin\'ny Colis.mg aminao ny vola voaray.')}</div>
     <div class="wz-f"><span>${L2('Moyens de paiement acceptés par le livreur', 'Fandoavana raisin\'ny livreur')}</span><div class="wz-paychips"><span>💵 ${L2('Espèces', 'Vola an-tanana')}</span><span>📱 MVola</span><span>📱 Orange Money</span><span>📱 Airtel Money</span></div></div>
     <label class="wz-f"><span>${L2('N° de commande (facultatif)', 'Laharan\'ny baiko (tsy voatery)')}</span><input data-k="ref" value="${esc(f.ref)}" placeholder="CMD-1042"></label>
     ${priceBar()}${nav(true)}`;
@@ -265,7 +265,7 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
       <h1>${r.duplicate ? L2('Commande déjà envoyée', 'Efa nalefa io baiko io') : L2('Envoi enregistré', 'Voaray ny fandefasana')}</h1>
       <p>${L2('Colis', 'Colis')} <b>${esc(s.ref)}</b> · ${esc(winTxt(s) || '')}</p>
       <div class="wz-pin"><small>${L2('Code PIN à transmettre au destinataire', 'Kaody PIN homena ny mpandray')} (${esc(s.recipient.name)})</small><div>${[...(s.delivery_pin || '')].map((x) => `<span>${x}</span>`).join('')}</div></div>
-      <div class="wz-nav"><a class="sp-btn line grow" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(`Alefa : votre colis ${s.ref} arrive. Montant à payer ${s.amount_to_collect} Ar. Code de réception : ${s.delivery_pin}. Suivi : ${location.origin}/suivi/${s.track_token || ''}`)}">${L2('Envoyer par SMS', 'Alefaso SMS')}</a>
+      <div class="wz-nav"><a class="sp-btn line grow" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(`Colis.mg : votre colis ${s.ref} arrive. Montant à payer ${s.amount_to_collect} Ar. Code de réception : ${s.delivery_pin}. Suivi : ${location.origin}/suivi/${s.track_token || ''}`)}">${L2('Envoyer par SMS', 'Alefaso SMS')}</a>
         <button class="sp-btn dark grow" data-see>${L2('Suivre ce colis', 'Araho ity colis ity')}</button></div>
       <button class="sp-btn line block" data-again>${L2('Nouvel envoi', 'Fandefasana vaovao')}</button></div></div>`;
     root.querySelector('[data-see]').onclick = () => onDone?.(s, 'see');

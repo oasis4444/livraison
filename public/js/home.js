@@ -24,7 +24,7 @@ const ICON = {
 const ic = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
 export async function mountHome(app, { onAuth }) {
-  document.title = 'Alefa — Livraison de colis à Antananarivo';
+  document.title = 'Colis.mg — Livraison de colis à Antananarivo';
   if (!document.querySelector('link[data-home-css]')) {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/css/home.css'; l.dataset.homeCss = '1'; document.head.append(l);
   }
@@ -61,7 +61,7 @@ function page(c) {
   const addr = c?.centre_addr || 'Lot II V 89 Ampandrana, Antananarivo';
   return `
   <header class="h-head"><div class="h-wrap h-bar">
-    <a href="/" class="h-logo"><img src="/icon.svg" alt="" width="34" height="34"><span>Alefa<i class="brand-mg"><b>.</b>mg</i></span></a>
+    <a href="/" class="h-logo"><img src="/icon.svg" alt="" width="34" height="34"><span>Colis<i class="brand-mg"><b>.</b>mg</i></span></a>
     <nav class="h-nav">
       <a href="#fonctionnement">${L2('Fonctionnement', 'Fomba fiasa')}</a><a href="#tarifs">${L2('Tarifs', 'Saran-dalana')}</a>
       <a href="#estimer">${L2('Estimer', 'Kajy')}</a><a href="#pros">${L2('Boutiques', 'Mpivarotra')}</a><a href="/suivi">${L2('Suivre un colis', 'Arahina ny colis')}</a>
@@ -95,7 +95,7 @@ function page(c) {
     <li>${ic('cam')}<div><b>${L2('Photo et code', 'Sary sy kaody')}</b><span>${L2('à chaque étape du trajet', 'isaky ny dingana')}</span></div></li>
     <li>${ic('cash')}<div><b>${L2('Payé à la réception', 'Aloa rehefa voaray')}</b><span>${L2('espèces ou Mobile Money', 'vola na Mobile Money')}</span></div></li>
   </ul></div></section>
-  <section class="h-cover"><div class="h-wrap"><img src="/img/couverture.jpg" width="1600" height="594" loading="lazy" alt="${L2('Alefa.mg — service de livraison à moto ou à vélo à Antananarivo, à partir de 2 000 Ar, de 8 h à 17 h. Récupération gratuite. 038 51 201 42.', 'Alefa.mg — fanaterana amin\'ny moto na bisikileta ao Antananarivo, manomboka 2 000 Ar, 8 ora – 17 ora. Maimaim-poana ny fakana. 038 51 201 42.')}"></div></section>
+  <section class="h-cover"><div class="h-wrap"><img src="/img/couverture.jpg" width="1600" height="594" loading="lazy" alt="${L2('Colis.mg — service de livraison à moto ou à vélo à Antananarivo, à partir de 2 000 Ar, de 8 h à 17 h. Récupération gratuite. 038 51 201 42.', 'Colis.mg — fanaterana amin\'ny moto na bisikileta ao Antananarivo, manomboka 2 000 Ar, 8 ora – 17 ora. Maimaim-poana ny fakana. 038 51 201 42.')}"></div></section>
 
   <section class="h-sec" id="fonctionnement"><div class="h-wrap">
     <div class="h-head2 reveal"><span class="h-kicker">${L2('Fonctionnement', 'Fomba fiasa')}</span><h2>${L2('De votre porte à celle du destinataire.', 'Avy eo am-baravaranao ka hatrany amin\'ny mpandray.')}</h2>
@@ -142,11 +142,11 @@ function page(c) {
 
   <section class="h-sec dark" id="pros"><div class="h-wrap h-pros">
     <div class="reveal"><span class="h-kicker sun">${L2('Boutiques et vendeurs en ligne', 'Fivarotana sy mpivarotra an-tserasera')}</span>
-      <h2>${L2('Vous vendez, Alefa livre et encaisse pour vous.', 'Mivarotra ianao, Alefa no manatitra sy mandray ny vola ho anao.')}</h2>
+      <h2>${L2('Vous vendez, Colis.mg livre et encaisse pour vous.', 'Mivarotra ianao, Colis.mg no manatitra sy mandray ny vola ho anao.')}</h2>
       <p>${L2('Le livreur encaisse la valeur de la marchandise à la livraison. Le centre vous la reverse, avec le détail colis par colis.', 'Ny livreur no mandray ny vidin\'ny entana rehefa manatitra. Averin\'ny centre aminao izany, misy antsipiriany isaky ny colis.')}</p>
       <ul class="h-pro-list">
         ${[['file', L2('Import de vos commandes', 'Fampidirana ny baiko'), L2('Un fichier Excel ou CSV : une ligne, un colis.', 'Rakitra Excel na CSV : andalana iray, colis iray.')],
-          ['plug', L2('Branché à votre logiciel de vente', 'Mifandray amin\'ny rindranasa fivarotanao'), L2('API et bouton « Envoyer avec Alefa », statuts synchronisés.', 'API sy bokotra « Alefaso amin\'ny Alefa », mitovy ny sata.')],
+          ['plug', L2('Branché à votre logiciel de vente', 'Mifandray amin\'ny rindranasa fivarotanao'), L2('API et bouton « Envoyer avec Colis.mg », statuts synchronisés.', 'API sy bokotra « Alefaso amin\'ny Colis.mg », mitovy ny sata.')],
           ['bus', L2('Envoi en province', 'Fandefasana any amin\'ny faritany'), L2('Remise à la coopérative de votre choix, photo et frais notés.', 'Atolotra amin\'ny koperativa tianao, misy sary sy saran-dalana voasoratra.')],
           ['chart', L2('Tableau de bord', 'Tabilao fanaraha-maso'), L2('Colis du jour, sommes encaissées, réclamations.', 'Colis anio, vola voaray, fitarainana.')]]
           .map(([k, h, p]) => `<li>${ic(k)}<div><b>${h}</b><span>${p}</span></div></li>`).join('')}
@@ -185,18 +185,18 @@ function page(c) {
   </div></section>
 
   <footer class="h-foot"><div class="h-wrap h-foot-grid">
-    <div><a href="/" class="h-logo w"><img src="/icon.svg" alt="" width="30" height="30"><span>Alefa<i class="brand-mg"><b>.</b>mg</i></span></a>
+    <div><a href="/" class="h-logo w"><img src="/icon.svg" alt="" width="30" height="30"><span>Colis<i class="brand-mg"><b>.</b>mg</i></span></a>
       <p>${L2('Livraison de colis à vélo et à moto dans Antananarivo et ses environs.', 'Fanaterana entana amin\'ny bisikileta sy moto eto Antananarivo sy ny manodidina.')}</p></div>
     <div><b>${L2('Service', 'Tolotra')}</b><a href="#tarifs">${L2('Tarifs', 'Saran-dalana')}</a><a href="#estimer">${L2('Estimer un prix', 'Kajio ny vidiny')}</a><a href="/suivi">${L2('Suivre un colis', 'Arahina ny colis')}</a><a href="#" data-terms>${L2('Conditions de livraison', 'Fepetra fanaterana')}</a></div>
     <div><b>${L2('Accès', 'Fidirana')}</b><a href="#" data-login>${L2('Connexion', 'Hiditra')}</a><a href="#" data-register>${L2('Créer un compte', 'Hisoratra anarana')}</a><a href="/livreur">${L2('Espace livreur', 'Ho an\'ny livreur')}</a></div>
     <div><b>Contact</b><span>${esc(addr)}</span>${phone ? `<a href="tel:${esc(phone)}">${esc(phone)}</a>` : ''}<span>${L2('Lundi au samedi, 8 h – 17 h', 'Alatsinainy ka hatramin\'ny Asabotsy, 8 ora – 17 ora')}</span></div>
-  </div><div class="h-wrap h-foot-b">© ${new Date().getFullYear()} Alefa · Antananarivo</div></footer>`;
+  </div><div class="h-wrap h-foot-b">© ${new Date().getFullYear()} Colis.mg · Antananarivo</div></footer>`;
 }
 
-// Visuel du héros : l'étiquette du colis telle qu'elle existe vraiment dans Alefa (code-barres, code PIN, étapes).
+// Visuel du héros : l'étiquette du colis telle qu'elle existe vraiment dans Colis.mg (code-barres, code PIN, étapes).
 function labelArt(fee) {
   return `<div class="h-label">
-    <div class="h-label-top"><span class="h-label-brand"><img src="/icon.svg" alt="" width="22" height="22">Alefa</span><span class="h-live"><i></i>${L2('En livraison', 'Eo am-panaterana')}</span></div>
+    <div class="h-label-top"><span class="h-label-brand"><img src="/icon.svg" alt="" width="22" height="22">Colis.mg</span><span class="h-live"><i></i>${L2('En livraison', 'Eo am-panaterana')}</span></div>
     <div class="h-label-ref"><small>${L2('Colis', 'Colis')}</small><b>AL-7K2Q</b><span class="h-label-cat">M</span></div>
     <div class="h-label-route"><div><i class="g"></i><small>${L2('De', 'Avy')}</small><b>Ampandrana</b></div><svg viewBox="0 0 60 12"><path d="M0 6h54" stroke-dasharray="3 4"/><path d="M50 2l6 4-6 4"/></svg><div><i class="o"></i><small>${L2('À', 'Ho any')}</small><b>Ivandry</b></div></div>
     <ol class="h-label-steps"><li class="ok">${L2('Récupéré', 'Voaray')}<span>09:42</span></li><li class="ok">${L2('Au centre', 'Ao amin\'ny centre')}<span>11:15</span></li><li class="now">${L2('En route', 'An-dalana')}<span>14:08</span></li><li>${L2('Livré', 'Tonga')}</li></ol>

@@ -1,7 +1,7 @@
 {
-  "name": "Alefa Livreur",
-  "short_name": "Alefa Livreur",
-  "description": "Application des livreurs Alefa : demandes, GPS, livraisons, revenus.",
+  "name": "Colis.mg Livreur",
+  "short_name": "Colis.mg Livreur",
+  "description": "Application des livreurs Colis.mg : demandes, GPS, livraisons, revenus.",
   "start_url": "/livreur",
   "scope": "/",
   "display": "standalone",

@@ -51,7 +51,7 @@ async function resetPreview(ctx, env) {
 // Sauvegarde complète en JSON (à télécharger avant d'effacer). Les sessions et la clé privée des notifications ne sont pas incluses.
 async function backup(ctx, env) {
   mainAdmin(ctx.user);
-  const out = { app: 'Alefa.mg', at: new Date(now()).toISOString(), tables: {} };
+  const out = { app: 'Colis.mg', at: new Date(now()).toISOString(), tables: {} };
   for (const t of await tables(env)) if (!NO_BACKUP.includes(t)) out.tables[t] = await all(env, `SELECT * FROM "${t}"`);
   await audit(env, ctx, 'admin_backup', { tables: Object.keys(out.tables).length });
   return new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="alefa-sauvegarde-${out.at.slice(0, 10)}.json"`, 'Cache-Control': 'no-store' } });

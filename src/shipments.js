@@ -63,7 +63,7 @@ const STEP_FR = { pending: 'À programmer', scheduled: 'Programmé', departed: '
 export const STEP_LABELS = STEP_FR;
 
 // Montant à encaisser auprès du destinataire : marchandise (sauf si déjà payée par Mobile Money) + frais.
-// Colis pour la province : rien à encaisser à la coopérative (frais Alefa retenus sur le paiement de l'expéditeur).
+// Colis pour la province : rien à encaisser à la coopérative (frais Colis.mg retenus sur le paiement de l'expéditeur).
 // Marchandise payée par Mobile Money : les frais sont encaissés à la récupération, rien à la livraison.
 const toPay = (s) => (s.province ? 0 : s.value_paid ? s.wait_fee || 0 : (s.value ?? s.declared_value) + s.fee);
 
@@ -158,8 +158,8 @@ const WHERE = {
   sender_waiting: ['Chez l\'expéditeur — en attente d\'un livreur', 'Mbola ao amin\'ny mpandefa — miandry livreur'],
   sender_planned: ['Chez l\'expéditeur — récupération prévue', 'Mbola ao amin\'ny mpandefa — voalahatra ny fakana'],
   pickup_coming: ['Le livreur arrive chez l\'expéditeur', 'Efa ho avy haka ny entana ny livreur'],
-  to_centre: ['Récupéré — en route vers le centre Alefa', 'Voaray — eny an-dalana mankany amin\'ny centre Alefa'],
-  at_centre: ['Au centre Alefa (Ampandrana)', 'Ao amin\'ny centre Alefa (Ampandrana)'],
+  to_centre: ['Récupéré — en route vers le centre Colis.mg', 'Voaray — eny an-dalana mankany amin\'ny centre Colis.mg'],
+  at_centre: ['Au centre Colis.mg (Ampandrana)', 'Ao amin\'ny centre Colis.mg (Ampandrana)'],
   on_way: ['En route vers le destinataire', 'Eny an-dalana mankany amin\'ny mpandray'],
   nearby: ['Le livreur est tout proche du destinataire', 'Efa akaiky ny mpandray ny livreur'],
   handed: ['Remis au destinataire — confirmation en cours', 'Natolotra ny mpandray — andrasana ny fanamafisana'],
@@ -434,7 +434,7 @@ export function parseSize(b) {
 }
 
 // Frais de base : selon la distance (zones) si les deux adresses sont localisées, sinon frais de l'axe / par défaut.
-// Destination en périphérie (loin du centre Alefa) : au moins le tarif « Périphérie » ; récupération éloignée : frais en plus.
+// Destination en périphérie (loin du centre Colis.mg) : au moins le tarif « Périphérie » ; récupération éloignée : frais en plus.
 const CITY = [-18.9065, 47.5253]; // Analakely, si la position du centre n'est pas connue
 async function baseFee(env, st, plat, plng, dlat, dlng) {
   const C = (await centrePoint(env).catch(() => null)) || CITY;
@@ -517,7 +517,7 @@ export async function createShipment(env, b, { sender, source, merchant = null, 
   // L / XL déposé par l'expéditeur au centre : la « récupération » se fait au centre.
   if (centreDrop) {
     const C = await centrePoint(env);
-    await run(env, 'UPDATE shipments SET pickup_addr = ?, pickup_lat = ?, pickup_lng = ? WHERE id = ?', `${st.centre_name || 'Centre Alefa'} — ${st.centre_addr || 'dépôt au centre'} (déposé par l'expéditeur)`, C?.[0] ?? plat, C?.[1] ?? plng, res.meta.last_row_id);
+    await run(env, 'UPDATE shipments SET pickup_addr = ?, pickup_lat = ?, pickup_lng = ? WHERE id = ?', `${st.centre_name || 'Centre Colis.mg'} — ${st.centre_addr || 'dépôt au centre'} (déposé par l'expéditeur)`, C?.[0] ?? plat, C?.[1] ?? plng, res.meta.last_row_id);
   }
   let s = await loadShipment(env, res.meta.last_row_id);
   await logEvent(env, s, 'pending', source === 'api' ? `API ${merchant?.name}` : null, actor);
@@ -1257,7 +1257,7 @@ async function refuse(ctx, env) {
 
 // Annulation : avant récupération → simple annulation. Après récupération → retour à l'expéditeur, qui paie les frais.
 // Changement fait dans le logiciel de vente (annulation, livraison faite par la boutique, adresse ou montant modifiés).
-// Avant récupération : Alefa suit. Après récupération : le centre est alerté (le livreur a déjà le colis).
+// Avant récupération : Colis.mg suit. Après récupération : le centre est alerté (le livreur a déjà le colis).
 export async function partnerCancel(env, id, reason) {
   const s = await loadShipment(env, id);
   if (!s || !['pending', 'assigned'].includes(s.status)) {
@@ -1269,7 +1269,7 @@ export async function partnerCancel(env, id, reason) {
   if (s.courier_id) await notify(env, [s.courier_id], 'shipment_cancel', 'Colis annulé', `${s.ref} · ${reason}`);
   return true;
 }
-// Livreur choisi dans le logiciel de vente (« Santatra (Alefa) ») : on lui confie le colis sur son prochain départ ou trajet.
+// Livreur choisi dans le logiciel de vente (« Santatra (Colis.mg) ») : on lui confie le colis sur son prochain départ ou trajet.
 export async function partnerChooseCourier(env, id, firstName) {
   const s = await loadShipment(env, id);
   if (!s || !['pending', 'assigned'].includes(s.status) || s.accepted_at) return false;

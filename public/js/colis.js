@@ -174,7 +174,7 @@ export function sendForm({ me, onDone, adminMode = false, prefill = null }) {
       ${f.pay === 'mm' && !prov ? `<div class="small">💵 ${mg ? 'Ny frais' : 'Frais'} <b>${ar(r.fee)}</b> ${mg ? 'aloanao amin\'ny livreur rehefa haka ny entana' : 'à payer au livreur à la récupération'}</div>` : ''}
       ${r.review === 'devis' ? `<div class="small" style="color:var(--orange)">⚠️ ${mg ? 'XL : ny centre no milaza ny vidiny (devis) alohan\'ny handefasana.' : 'XL : le centre vous envoie un devis avant l\'envoi.'}</div>` : ''}
       ${r.review && r.review !== 'devis' ? `<div class="small" style="color:var(--orange)">⚠️ ${r.review === 'value' ? (mg ? `Mihoatra ny ${ar(r.max_value)} ny vidin'entana : ny centre aloha no manamarina.` : `Valeur au-delà de ${ar(r.max_value)} : le centre doit d'abord valider.`) : (mg ? 'Mavesatra loatra : ny centre aloha no manamarina sy milaza ny vidiny.' : 'Trop lourd : le centre doit d\'abord valider et fixer le prix.')}</div>` : ''}
-      ${prov ? `<div class="tiny muted">${mg ? 'Province : tsy misy vola raisina any amin\'ny koperativa ; esorina amin\'ny vola aloa anao ny frais Alefa.' : 'Province : rien à encaisser à la coopérative ; les frais Alefa sont retenus sur votre paiement.'}</div>` : f.pay === 'mm' ? `<div class="tiny muted">${mg ? 'Efa voaloa ny entana : ny frais ihany no raisin\'ny livreur.' : 'Marchandise déjà payée : le livreur n\'encaisse que les frais.'}</div>` : ''}
+      ${prov ? `<div class="tiny muted">${mg ? 'Province : tsy misy vola raisina any amin\'ny koperativa ; esorina amin\'ny vola aloa anao ny frais Colis.mg.' : 'Province : rien à encaisser à la coopérative ; les frais Colis.mg sont retenus sur votre paiement.'}</div>` : f.pay === 'mm' ? `<div class="tiny muted">${mg ? 'Efa voaloa ny entana : ny frais ihany no raisin\'ny livreur.' : 'Marchandise déjà payée : le livreur n\'encaisse que les frais.'}</div>` : ''}
       ${adminMode ? `<label class="field" style="margin-top:8px"><span>${c('departure')}</span><select class="input" data-dep><option value="">${c('auto_dep')}</option>
       ${r.departures.map((d) => `<option value="${d.slot_id}|${d.departure_at}">${dayLabel(d.departure_at)} ${time(d.departure_at)} · ${esc(d.axe)}${d.from_addr ? ` (${esc(d.from_addr.split(',')[0])} → ${esc(d.to_addr.split(',')[0])})` : ''} · ${vehIcon(d.vehicle)} ${esc(d.courier)}</option>`).join('')}</select></label>
       ${r.departures.length ? '' : `<div class="tiny" style="color:var(--orange)">${c('no_dep')}</div>`}` : `<div class="tiny muted" data-qok>${mg ? 'Ny centre no mandahatra ny livreur haka ny entana.' : 'Le centre programme le livreur qui viendra récupérer le colis.'}</div>`}`;
@@ -280,7 +280,7 @@ export function sendForm({ me, onDone, adminMode = false, prefill = null }) {
         <div>${esc(stepLabel(r.shipment.step))}${r.shipment.departure_at ? ` · ${dayLabel(r.shipment.departure_at)} ${time(r.shipment.departure_at)}` : ''}</div>
         <div class="small muted">${state.lang === 'mg' ? 'Kaody homena ny mpandray' : 'Code à transmettre au destinataire'} (${esc(r.shipment.recipient.name)} · ${esc(phoneFmt(r.shipment.recipient.phone))})</div>
         <div class="pin-box">${[...(r.shipment.delivery_pin || '')].map((x) => `<span>${x}</span>`).join('')}</div>
-        <a class="btn block" href="sms:${esc(r.shipment.recipient.phone)}?body=${encodeURIComponent(`Alefa : votre colis ${r.shipment.ref} arrive. Montant ${r.shipment.amount_to_collect} Ar. Code de réception : ${r.shipment.delivery_pin}`)}">💬 SMS</a></div>`);
+        <a class="btn block" href="sms:${esc(r.shipment.recipient.phone)}?body=${encodeURIComponent(`Colis.mg : votre colis ${r.shipment.ref} arrive. Montant ${r.shipment.amount_to_collect} Ar. Code de réception : ${r.shipment.delivery_pin}`)}">💬 SMS</a></div>`);
       onDone?.(r.shipment);
     } catch (err) { toastErr(err); }
   };
@@ -374,7 +374,7 @@ export async function shipDetail(id, { role, onChange, courierMarker } = {}) {
       <div class="pin-box" style="margin-top:6px">${[...s.delivery_pin].map((x) => `<span>${x}</span>`).join('')}</div></div>`) : ''}
     ${stepBar(s)}
     ${s.track_token && !isCourier && ['pending', 'assigned', 'picked_up'].includes(s.status) ? `<div class="row wrap small">🔗 <a href="/suivi/${esc(s.track_token)}" target="_blank" rel="noopener">${state.lang === 'mg' ? 'Rohy fanarahana amin\'ny sarintany' : 'Lien de suivi sur la carte'}</a>
-      <a class="btn sm" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(`Alefa ${s.ref} : ${location.origin}/suivi/${s.track_token}`)}">✉ SMS</a></div>` : ''}
+      <a class="btn sm" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(`Colis.mg ${s.ref} : ${location.origin}/suivi/${s.track_token}`)}">✉ SMS</a></div>` : ''}
     <div class="small"><b>Suivi</b>${s.events.map((e) => `<div class="row between" style="border-bottom:1px solid var(--line);padding:3px 0"><span>${esc(e.status === 'assigned' ? stepLabel('scheduled') : stepLabel(e.status))}${e.note ? ` <span class="muted">— ${esc(e.note)}</span>` : ''}</span><span class="muted tiny">${dt(e.at)}</span></div>`).join('')}</div>
     <div class="stack" data-actions></div></div>`);
   const el = m.el;
@@ -385,13 +385,13 @@ export async function shipDetail(id, { role, onChange, courierMarker } = {}) {
   const acts = el.querySelector('[data-actions]');
   const done = () => { m.close(); onChange?.(); };
   const btn = (label, cls, fn) => { const b = document.createElement('button'); b.className = `btn block ${cls}`; b.textContent = label; b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toastErr(e); } b.disabled = false; }; acts.append(b); };
-  // Discussion du colis et appels dans Alefa (le livreur ne voit les contacts qu'une fois la mission confirmée).
+  // Discussion du colis et appels dans Colis.mg (le livreur ne voit les contacts qu'une fois la mission confirmée).
   if (!s.contacts_hidden && !['cancelled'].includes(s.status)) {
     const mg = state.lang === 'mg';
     btn(mg ? 'Resaka momba ity colis ity' : 'Discussion du colis', '', () => import('./talk.js').then((t) => t.openShipChat(s.id, { ref: s.ref })));
     if (isCourier && ['assigned', 'picked_up'].includes(s.status)) {
-      btn(mg ? 'Antsoy ny mpandray (Alefa)' : 'Appeler le destinataire (Alefa)', '', () => import('./talk.js').then((t) => t.callUser({ to: 'recipient', shipment_id: s.id, name: s.recipient?.name })));
-      btn(mg ? 'Antsoy ny mpandefa (Alefa)' : 'Appeler l\'expéditeur (Alefa)', '', () => import('./talk.js').then((t) => t.callUser({ to: 'sender', shipment_id: s.id, name: s.sender?.name })));
+      btn(mg ? 'Antsoy ny mpandray (Colis.mg)' : 'Appeler le destinataire (Colis.mg)', '', () => import('./talk.js').then((t) => t.callUser({ to: 'recipient', shipment_id: s.id, name: s.recipient?.name })));
+      btn(mg ? 'Antsoy ny mpandefa (Colis.mg)' : 'Appeler l\'expéditeur (Colis.mg)', '', () => import('./talk.js').then((t) => t.callUser({ to: 'sender', shipment_id: s.id, name: s.sender?.name })));
     }
   }
   // Étiquette à coller sur le colis (code-barres + code à 4 caractères) : expéditeur, centre, livreur.
@@ -589,7 +589,7 @@ function deliverForm(s, done) {
   const m = modal(`${c('deliver_btn')} · ${s.ref}`, `<div class="stack">
     <label class="field"><span>${c('collected')} (Ar)</span><input class="input" data-v inputmode="numeric" value="${s.amount_to_collect}" style="font-size:1.3rem;font-weight:800"></label>
     ${got ? `<div class="card" style="text-align:center;background:var(--green-soft);border:0"><b>✅ ${mg ? 'Nanamarina ny client — kaody voaray ho azy' : 'Le client a confirmé — code reçu automatiquement'}</b></div>` : `<p class="small muted">${mg ? 'Asaivo manindry « Tonga ny entana » ao amin\'ny finday-ny ny client : ho tonga eto ho azy ny kaody.' : 'Demandez au client d\'appuyer sur « J\'ai reçu » sur son téléphone : le code arrive ici tout seul.'}</p>
-      ${s.track_token ? `<a class="btn block" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(`Alefa ${s.ref} : votre colis est là. Appuyez sur « J'ai reçu » ici : ${location.origin}/suivi/${s.track_token}`)}">✉ ${mg ? 'Alefaso SMS ny rohy ho an\'ny client' : 'Envoyer le lien au client (SMS)'}</a>` : ''}`}
+      ${s.track_token ? `<a class="btn block" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(`Colis.mg ${s.ref} : votre colis est là. Appuyez sur « J'ai reçu » ici : ${location.origin}/suivi/${s.track_token}`)}">✉ ${mg ? 'Alefaso SMS ny rohy ho an\'ny client' : 'Envoyer le lien au client (SMS)'}</a>` : ''}`}
     <label class="field"><span>📷 ${mg ? 'Sarin\'ny colis natolotra (porofo) *' : 'Photo du colis remis (preuve) *'}</span>
       <input class="input" data-dphoto type="file" accept="image/*" capture="environment"></label>
     <img data-dprev alt="" style="display:none;width:100%;max-height:180px;object-fit:cover;border-radius:10px">
@@ -677,7 +677,7 @@ function pickupForm(s, done) {
 export function sendLinkPrompt(s) {
   if (!s.track_token || !s.recipient?.phone) return;
   const mg = state.lang === 'mg', url = `${location.origin}/suivi/${s.track_token}`;
-  const body = mg ? `Alefa ${s.ref} : an-dalana ny entanao. Araho eto, ary tsindrio « Voaray » rehefa tonga : ${url}` : `Alefa ${s.ref} : votre colis est en route. Suivez-le ici et appuyez sur « J'ai reçu » à l'arrivée : ${url}`;
+  const body = mg ? `Colis.mg ${s.ref} : an-dalana ny entanao. Araho eto, ary tsindrio « Voaray » rehefa tonga : ${url}` : `Colis.mg ${s.ref} : votre colis est en route. Suivez-le ici et appuyez sur « J'ai reçu » à l'arrivée : ${url}`;
   const m = modal(mg ? '✉ Alefaso amin\'ny mpandray ny rohy' : '✉ Envoyer le lien au destinataire', `<div class="stack">
     <p class="small">${mg ? `Tsy manana kaonty ${esc(s.recipient.name)} : amin'ity rohy ity no hanarahany ny colis sy hanamarinany fa voarainy.` : `${esc(s.recipient.name)} n'a pas de compte : ce lien lui permet de suivre le colis et de confirmer la réception.`}</p>
     <a class="btn primary lg block" href="sms:${esc(s.recipient.phone)}?body=${encodeURIComponent(body)}">✉ SMS → ${esc(phoneFmt(s.recipient.phone))}</a>

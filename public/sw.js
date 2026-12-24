@@ -1,5 +1,5 @@
 // Service worker : installation de l'application (PWA) et ouverture rapide hors ligne.
-const CACHE = 'alefa-v60';
+const CACHE = 'alefa-v61';
 const SHELL = ['/', '/css/app.css', '/js/app.js', '/js/core.js', '/js/client.js', '/js/courier.js', '/js/admin.js', '/js/colis.js', '/js/terms.js', '/js/home.js', '/css/home.css', '/js/space.js', '/js/wizard.js', '/js/talk.js', '/css/space.css', '/css/admin.css', '/js/centralia-kit.js', '/icon.svg', '/manifest.webmanifest', '/manifest-livreur.webmanifest'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -24,7 +24,7 @@ self.addEventListener('push', (e) => {
   const call = d.tag === 'call';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     if (!call && list.some((c) => c.visibilityState === 'visible')) return null;
-    return self.registration.showNotification(d.title || 'Alefa.mg', {
+    return self.registration.showNotification(d.title || 'Colis.mg', {
       body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag || undefined, renotify: !!d.tag,
       vibrate: call ? [400, 200, 400, 200, 400, 200, 400] : [200, 100, 200], requireInteraction: call || d.tag === 'sos',
       data: { url: d.url || '/' },

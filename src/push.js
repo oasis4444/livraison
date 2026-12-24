@@ -132,7 +132,7 @@ async function unsubscribe(ctx, env) {
   return json200({ ok: true });
 }
 async function pushTest(ctx, env) {
-  const n = await sendPush(env, [ctx.user.id], { title: '🔔 Alefa.mg', body: 'Les notifications marchent : vous les recevrez même site fermé.', tag: 'test' });
+  const n = await sendPush(env, [ctx.user.id], { title: '🔔 Colis.mg', body: 'Les notifications marchent : vous les recevrez même site fermé.', tag: 'test' });
   return json200({ ok: true, sent: n });
 }
 export function registerPushRoutes(route) {

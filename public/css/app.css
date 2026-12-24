@@ -350,7 +350,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .call-b.mute.on .sym { background: #fff; color: #0e3552; }
 .chat-calls { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Nom de marque « Alefa.mg » (comme le logo : point jaune, « mg » bleu acier ; plus clair sur fond sombre). */
+/* Nom de marque « Colis.mg » (comme le logo : point jaune, « mg » bleu acier ; plus clair sur fond sombre). */
 .brand-mg { font-style: normal; color: #3e85a8; }
 .brand-mg b { color: #e6d800; font-weight: inherit; }
 .sp-side .brand-mg, .ad .side .brand-mg, .h-logo.w .brand-mg, .auth .brand-dark .brand-mg { color: #9fd6f5; }

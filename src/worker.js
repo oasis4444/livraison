@@ -1,4 +1,4 @@
-// Alefa Livraison — API (Cloudflare Worker + D1).
+// Colis.mg Livraison — API (Cloudflare Worker + D1).
 // Clients, livreurs (vélo) et administrateurs ; négociation de prix à la inDrive ; suivi GPS par actualisation 5 s.
 import { speedKmh, vehicleOf, VEHICLES,
   HttpError, fail, json, withSecurityHeaders, readJson, str, int, coord, normalizePhone,
@@ -128,7 +128,7 @@ export function emailOf(v) {
 
 async function register(ctx, env) {
   const b = ctx.body;
-  if (b.role === 'courier') fail(403, 'courier_by_admin', 'Les comptes livreurs sont créés par l\'administration Alefa. Contactez-nous.');
+  if (b.role === 'courier') fail(403, 'courier_by_admin', 'Les comptes livreurs sont créés par l\'administration Colis.mg. Contactez-nous.');
   const role = 'client';
   const phone = normalizePhone(b.phone);
   const name = str(b.name, { min: 2, max: 80, name: 'Nom' });
@@ -206,7 +206,7 @@ async function updateMe(ctx, env) {
   if (b.phone != null && b.phone !== '') {
     const phone = normalizePhone(b.phone);
     if (phone !== u.phone) {
-      if (u.role === 'courier') fail(403, 'forbidden', 'Demandez à l\'administration Alefa de changer votre numéro');
+      if (u.role === 'courier') fail(403, 'forbidden', 'Demandez à l\'administration Colis.mg de changer votre numéro');
       const cur = await hashPassword(str(b.password, { min: 1, name: 'Mot de passe actuel' }), u.pass_salt, iterations(env));
       if (!safeEqual(cur, u.pass_hash)) fail(403, 'bad_credentials', 'Mot de passe actuel incorrect');
       if (await one(env, 'SELECT id FROM users WHERE phone = ? AND id != ?', phone, u.id)) fail(409, 'phone_taken', 'Ce numéro est déjà utilisé par un autre compte');
@@ -1275,12 +1275,12 @@ async function adminCourierAxesQuick(ctx, env) {
     if (b[k] == null || b[k] === '') continue;
     const a = await one(env, 'SELECT id, name, center_lat, center_lng FROM axes WHERE id = ?', int(b[k], { name: 'Axe' }));
     if (!a) fail(404, 'not_found', 'Axe introuvable');
-    // Trajet par défaut : du centre Alefa vers le cœur de l'axe (les colis proches de ce chemin lui sont confiés)
+    // Trajet par défaut : du centre Colis.mg vers le cœur de l'axe (les colis proches de ce chemin lui sont confiés)
     const route = centre ? JSON.stringify([[cLat, cLng], [a.center_lat, a.center_lng]]) : null;
     const km = centre ? Math.round(haversineKm(cLat, cLng, a.center_lat, a.center_lng) * 1.3 * 100) / 100 : null;
     stmts.push(q(env, `INSERT INTO courier_axes (courier_id, axe_id, start_min, end_min, days, from_addr, from_lat, from_lng, to_addr, to_lat, to_lng, route, km)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, cid, a.id, w[k][0], w[k][1], days,
-      centre ? 'Centre Alefa' : null, centre ? cLat : null, centre ? cLng : null, centre ? a.name : null, centre ? a.center_lat : null, centre ? a.center_lng : null, route, km));
+      centre ? 'Centre Colis.mg' : null, centre ? cLat : null, centre ? cLng : null, centre ? a.name : null, centre ? a.center_lat : null, centre ? a.center_lng : null, route, km));
   }
   await env.DB.batch(stmts);
   await notify(env, [cid], 'axe', 'Planning mis à jour', 'Vos axes de travail ont été modifiés par l\'administration.');
@@ -1430,7 +1430,7 @@ async function adminCentralIA(ctx, env) {
   const near = (lat, lng) => {
     let best = null;
     for (const [a, b, n] of places) { if (!n) continue; const d = haversineKm(lat, lng, a, b); if (!best || d < best.d) best = { d, n }; }
-    if (hasCentre) { const d = haversineKm(lat, lng, cLat, cLng); if (d < 0.3 && (!best || d < best.d)) best = { d, n: 'Centre Alefa (Ampandrana)' }; }
+    if (hasCentre) { const d = haversineKm(lat, lng, cLat, cLng); if (d < 0.3 && (!best || d < best.d)) best = { d, n: 'Centre Colis.mg (Ampandrana)' }; }
     return best && best.d <= 2 ? `${best.d < 0.15 ? 'à' : 'près de'} ${best.n} (${Math.round(best.d * 1000)} m)` : '';
   };
   const STEP = { assigned: 'à récupérer', picked_up: 'en route' };
@@ -1512,9 +1512,9 @@ function tarifRows(st) {
     r('Zone de distance', 'Zone éloignée', n('zone5_fee', 8000), `${n('zone4_km', 15)} à ${n('zone5_km', 25)} km`);
     r('Zone de distance', 'Zone très éloignée', n('zone6_fee', 10000), `plus de ${n('zone5_km', 25)} km`);
   } else r('Frais', 'Frais par défaut', n('default_fee', 3000), 'selon l\'axe');
-  if (n('periph_km', 8) > 0) r('Périphérie', 'Livraison loin du centre', n('zone4_fee', 5000), `minimum si la livraison est à plus de ${n('periph_km', 8)} km du centre Alefa (ou le tarif de la zone éloignée / très éloignée du lieu de livraison)`);
-  r('Récupération', 'Récupération éloignée', n('pickup_far1_fee', 1000), `à plus de ${n('pickup_far1_km', 8)} km du centre Alefa`);
-  r('Récupération', 'Récupération très éloignée', n('pickup_far2_fee', 2000), `à plus de ${n('pickup_far2_km', 12)} km du centre Alefa`);
+  if (n('periph_km', 8) > 0) r('Périphérie', 'Livraison loin du centre', n('zone4_fee', 5000), `minimum si la livraison est à plus de ${n('periph_km', 8)} km du centre Colis.mg (ou le tarif de la zone éloignée / très éloignée du lieu de livraison)`);
+  r('Récupération', 'Récupération éloignée', n('pickup_far1_fee', 1000), `à plus de ${n('pickup_far1_km', 8)} km du centre Colis.mg`);
+  r('Récupération', 'Récupération très éloignée', n('pickup_far2_fee', 2000), `à plus de ${n('pickup_far2_km', 12)} km du centre Colis.mg`);
   for (const k of ['s', 'm', 'l']) r('Taille', k.toUpperCase(), n(`cat_${k}_fee`, 0), `jusqu'à ${n(`cat_${k}_kg`, 0)} kg, ${n(`cat_${k}_cm`, 0)} cm${st[`cat_${k}_ex`] ? ` (${st[`cat_${k}_ex`]})` : ''}`);
   r('Option', 'Fragile', n('opt_fragile', 1000)); r('Option', 'Express (dans l\'heure)', n('opt_express', 2000)); r('Option', 'Attente > 10 min', n('opt_wait', 500));
   r('Option', 'Plusieurs colis même adresse', -n('multi_discount', 50), '% de réduction à partir du 2e');

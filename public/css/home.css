@@ -1,4 +1,4 @@
-/* Page d'accueil publique — identité Alefa : vert forêt, jaune soleil, papier crème. */
+/* Page d'accueil publique — identité Colis.mg : vert forêt, jaune soleil, papier crème. */
 .home {
   --hf: #0e3552; --hg: #1a6fa3; --hg2: #2e8cc9; --hs: #ffe81a; --hs2: #ffd76a; --hp: #f5f9fc; --hk: #0f2638; --hk2: #4b5d55; --hl: #dce7ef;
   --disp: "Manrope", "Inter", system-ui, sans-serif;
@@ -296,7 +296,7 @@
 }
 .h-sug button b { display: block; font-weight: 600; }
 .h-sug button small { display: block; font-size: .76rem; color: var(--hk2); }
-/* Photo de couverture Alefa.mg */
+/* Photo de couverture Colis.mg */
 .h-cover { padding: 8px 0 28px; }
 .h-cover img { display: block; width: 100%; height: auto; border-radius: 26px; box-shadow: 0 24px 50px -30px rgba(14, 53, 82, .55); }
 @media (max-width: 640px) { .h-cover img { border-radius: 16px; } }

@@ -1,7 +1,7 @@
 {
-  "name": "Alefa — Livraison",
-  "short_name": "Alefa",
-  "description": "Alefa.mg : livraison de colis à vélo et à moto à Antananarivo. Envoyez, suivez et payez à la réception.",
+  "name": "Colis.mg — Livraison",
+  "short_name": "Colis.mg",
+  "description": "Colis.mg : livraison de colis à vélo et à moto à Antananarivo. Envoyez, suivez et payez à la réception.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

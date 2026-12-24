@@ -67,10 +67,10 @@ export function catTable(st) {
     ...(st.xl_enabled === '1' ? [{ k: 'XL', kg: null, cm: null, fee: null, ex: st.cat_xl_ex || '', vehicle: 'devis' }] : []),
   ];
 }
-// Alefa ne transporte que ce qui tient sur un vélo ou une moto : au-delà de L, l'envoi est refusé (sauf si les devis XL sont activés).
+// Colis.mg ne transporte que ce qui tient sur un vélo ou une moto : au-delà de L, l'envoi est refusé (sauf si les devis XL sont activés).
 export function tooBig(st, category) {
   return category === 'XL' && st.xl_enabled !== '1'
-    ? `Trop lourd ou trop grand : Alefa ne transporte que ce qui tient sur un vélo ou une moto (jusqu'à ${Number(st.cat_l_kg ?? 25)} kg et ${Number(st.cat_l_cm ?? 80)} cm).`
+    ? `Trop lourd ou trop grand : Colis.mg ne transporte que ce qui tient sur un vélo ou une moto (jusqu'à ${Number(st.cat_l_kg ?? 25)} kg et ${Number(st.cat_l_cm ?? 80)} cm).`
     : null;
 }
 // Catégorie retenue : la plus élevée entre celle choisie, le poids et la plus grande dimension.
@@ -99,7 +99,7 @@ export function zoneFee(st, km) {
   const z = t.find((r) => r.km != null && km <= r.km) || t[t.length - 1];
   return { fee: z.fee, zone: z.zone };
 }
-// Périphérie et récupération éloignée, selon la distance (vol d'oiseau) au centre Alefa :
+// Périphérie et récupération éloignée, selon la distance (vol d'oiseau) au centre Colis.mg :
 // livraison au-delà de periph_km → au moins le tarif « Périphérie » ;
 // récupération au-delà de pickup_far1_km / pickup_far2_km → frais de récupération (1 000 / 2 000 Ar par défaut).
 export function farRules(st, { pickupKm = null, dropKm = null } = {}) {

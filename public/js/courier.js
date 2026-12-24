@@ -33,7 +33,7 @@ export async function mount(el) {
   const navs = [['home', 'home', L2('Tableau de bord', 'Tabilao')], ['colis', 'box', c('colis')], ['req', 'bolt', 'Express'], ['plan', 'cal', c('my_schedule')], ['wallet', 'cash', t('wallet')], ['hist', 'hist', t('history')]];
   root.className = 'sp cv';
   root.innerHTML = `<aside class="sp-side">
-      <a class="sp-logo" href="/livreur"><img src="/icon.svg" alt="" width="34" height="34"><span>Alefa<i class="brand-mg"><b>.</b>mg</i></span></a>
+      <a class="sp-logo" href="/livreur"><img src="/icon.svg" alt="" width="34" height="34"><span>Colis<i class="brand-mg"><b>.</b>mg</i></span></a>
       <div class="sp-label">${L2('Espace livreur', 'Toeran\'ny livreur')}</div>
       <nav>${navs.map(([k, i, l]) => `<button data-act="tab" data-t="${k}">${ic(i)}<span>${l}</span><em class="cv-count" data-count="${k}"></em></button>`).join('')}<hr>
         <button data-act="support">${ic('chat')}<span>${L2('Service client', 'Sampana mpanjifa')}</span></button>
@@ -42,7 +42,7 @@ export async function mount(el) {
       <div class="sp-me"><span class="sp-av">${esc(initials(u.name))}</span><div><b>${esc(u.name)}</b><small>${esc(phoneFmt(u.phone))}</small></div><button data-act="out" title="${L2('Déconnexion', 'Hivoaka')}">${ic('out')}</button></div>
     </aside>
     <div class="sp-main">
-      <header class="sp-top"><a class="sp-logo m" href="/livreur"><img src="/icon.svg" alt="" width="30" height="30"><span>Alefa<i class="brand-mg"><b>.</b>mg</i></span></a>
+      <header class="sp-top"><a class="sp-logo m" href="/livreur"><img src="/icon.svg" alt="" width="30" height="30"><span>Colis<i class="brand-mg"><b>.</b>mg</i></span></a>
         <span class="cv-state ${available ? 'on' : ''}" data-state>${available ? t('available') : t('unavailable')}</span><div class="grow"></div>
         <button class="sp-bell" data-act="notifs" aria-label="Notifications">${ic('bell')}<span class="sp-dot hidden" data-unread></span></button>
         <button class="sp-chip" data-act="profile"><span class="sp-av">${esc(initials(u.name))}</span><span>${esc(u.name.split(' ')[0])}</span></button></header>
@@ -436,7 +436,7 @@ async function loadWallet() {
   el.innerHTML = `<div class="stack">
     <div class="card" style="text-align:center;background:${c.balance < 0 ? 'var(--red-soft)' : 'var(--green-soft)'};border:0">
       <div class="small muted">${t('balance')}</div><div class="big-price" style="color:${c.balance < 0 ? 'var(--red)' : 'var(--green)'}">${ar(c.balance)}</div>
-      <div class="tiny muted">${c.balance < 0 ? (state.lang === 'mg' ? 'Komisiona tokony haloa amin\'ny Alefa' : 'Commissions à régler à Alefa') : (state.lang === 'mg' ? 'Vola tokony horaisinao avy amin\'ny Alefa' : 'Montant que Alefa vous doit')}</div>
+      <div class="tiny muted">${c.balance < 0 ? (state.lang === 'mg' ? 'Komisiona tokony haloa amin\'ny Colis.mg' : 'Commissions à régler à Colis.mg') : (state.lang === 'mg' ? 'Vola tokony horaisinao avy amin\'ny Colis.mg' : 'Montant que Colis.mg vous doit')}</div>
       ${c.balance < 0 && nums.length ? `<div class="small" style="margin-top:6px">${t('pay_to')} : ${nums.map(([k, v]) => `${t(k)} <b>${esc(v)}</b>`).join(' · ')}</div>` : ''}
     </div>
     <div class="row"><div class="card grow" style="text-align:center"><div class="tiny muted">${t('today')}</div><b>${ar(w.stats.today)}</b><div class="tiny muted">${w.stats.today_count} ${vehIcon(state.courier?.vehicle)}</div></div>

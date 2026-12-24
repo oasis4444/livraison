@@ -5,14 +5,14 @@ setLang(state.lang);
 const app = $('#app');
 // Espace livreur séparé : /livreur (connexion livreur uniquement, application installable à part).
 const COURIER_SPACE = location.pathname.replace(/\/+$/, '') === '/livreur';
-// Lien « Alefa » depuis un logiciel de vente : /envoyer?ref=…&nom=…&tel=…&adresse=…&valeur=…
+// Lien « Colis.mg » depuis un logiciel de vente : /envoyer?ref=…&nom=…&tel=…&adresse=…&valeur=…
 if (location.pathname.replace(/\/+$/, '') === '/envoyer') {
   sessionStorage.setItem('alefa_send', location.search.slice(1));
   history.replaceState(null, '', '/');
 }
 if (COURIER_SPACE) {
   $('#manifest').href = '/manifest-livreur.webmanifest';
-  document.title = 'Alefa Livreur';
+  document.title = 'Colis.mg Livreur';
   document.querySelector('meta[name=theme-color]').content = '#0f2638';
 }
 
@@ -26,7 +26,7 @@ function trackFindView() {
   const mg = state.lang === 'mg', q = new URLSearchParams(location.search);
   app.className = 'auth';
   app.innerHTML = `<div class="auth-card stack">
-    <div class="row between"><div class="row" style="gap:8px"><img src="/icon.svg" alt="" style="width:34px"><b>Alefa<i class="brand-mg"><b>.</b>mg</i></b></div>${langSwitch()}</div>
+    <div class="row between"><div class="row" style="gap:8px"><img src="/icon.svg" alt="" style="width:34px"><b>Colis<i class="brand-mg"><b>.</b>mg</i></b></div>${langSwitch()}</div>
     <h2>📍 ${mg ? 'Arahina ny colis-ko' : 'Suivre mon colis'}</h2>
     <form class="stack" data-f>
       <label class="field"><span>${mg ? 'Laharan\'ny colis na ny baiko' : 'Numéro du colis ou de la commande'}</span><input class="input" name="ref" required placeholder="AL7X2K9QP · L-00004" value="${esc(q.get('ref') || '')}" autocapitalize="characters"></label>
@@ -47,7 +47,7 @@ async function trackView(token) {
   const mg = state.lang === 'mg';
   app.className = '';
   app.innerHTML = `<div style="display:flex;flex-direction:column;height:100dvh;width:100%">
-    <div style="padding:12px 16px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);background:var(--card)"><img src="/icon.svg" alt="" style="width:34px"><div class="grow"><b>Alefa</b> <span class="muted small">${mg ? 'Fanarahana entana' : 'Suivi de colis'}</span><div class="small" data-h>…</div></div>${langSwitch()}</div>
+    <div style="padding:12px 16px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);background:var(--card)"><img src="/icon.svg" alt="" style="width:34px"><div class="grow"><b>Colis.mg</b> <span class="muted small">${mg ? 'Fanarahana entana' : 'Suivi de colis'}</span><div class="small" data-h>…</div></div>${langSwitch()}</div>
     <div data-map style="flex:1;min-height:300px"></div>
     <div style="padding:12px 16px;background:var(--card);border-top:1px solid var(--line);max-height:60vh;overflow:auto" data-info>…</div></div>`;
   bind(app, { lang: (el) => { setLang(el.dataset.l); trackView(token); } });
@@ -67,14 +67,14 @@ async function trackView(token) {
       scheduled: ['Récupération programmée', 'Voalahatra ny fakana ny entana'],
       departed: ['Le livreur part récupérer le colis', 'Handeha haka ny entana ny livreur'],
       at_pickup: ['Le livreur est chez l\'expéditeur', 'Eo amin\'ny mpandefa ny livreur'],
-      to_centre: ['Colis récupéré — en route vers le centre Alefa', 'Voaray ny entana — mankany amin\'ny centre Alefa'],
-      at_centre: ['Au centre Alefa — bientôt en livraison', 'Ao amin\'ny centre Alefa — ho aterina tsy ho ela'],
+      to_centre: ['Colis récupéré — en route vers le centre Colis.mg', 'Voaray ny entana — mankany amin\'ny centre Colis.mg'],
+      at_centre: ['Au centre Colis.mg — bientôt en livraison', 'Ao amin\'ny centre Colis.mg — ho aterina tsy ho ela'],
       picked_up: ['Colis récupéré — bientôt en route vers vous', 'Voaray ny entana — ho entina aminao tsy ho ela'],
       en_route: ['En route vers vous', 'Eny an-dalana ho aminao'],
       nearby: ['Le livreur arrive !', 'Efa akaiky ny livreur !'],
       awaiting_recipient: ['Colis remis — confirmation en cours', 'Natolotra ny entana — eo am-panamarinana'],
       awaiting_courier: ['Colis remis — confirmation en cours', 'Natolotra ny entana — eo am-panamarinana'],
-      delivered: ['Livré — merci d\'avoir choisi Alefa', 'Tonga — misaotra nisafidy an\'i Alefa'],
+      delivered: ['Livré — merci d\'avoir choisi Colis.mg', 'Tonga — misaotra nisafidy an\'i Colis.mg'],
       refused: ['Refusé par le destinataire', 'Nolavin\'ny mpandray'],
       returning: ['Retour vers l\'expéditeur', 'Haverina amin\'ny mpandefa'],
       returned: ['Rendu à l\'expéditeur', 'Naverina tamin\'ny mpandefa'],
@@ -115,7 +115,7 @@ async function trackView(token) {
         : !r.on_delivery && r.amount_to_pay != null && !r.done_at ? `<div class="small">💵 ${mg ? 'Aloa amin\'ny livreur' : 'À payer au livreur'} : <b>${core.ar(r.amount_to_pay)}</b>${r.value_paid ? ` <span class="muted">(📱 ${mg ? 'efa voaloa daholo' : 'tout est déjà payé'})</span>` : ''}</div>` : ''}
       ${r.windows && !r.done_at ? `<div class="small">🏁 ${mg ? 'Ho tonga' : 'Livraison prévue'} : <b>${new Date(r.windows.delivery[0]).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${core.time(r.windows.delivery[0])}–${core.time(r.windows.delivery[1])}</b></div>` : ''}
       ${r.reschedule?.length ? `<button class="btn block" data-resched style="margin-top:6px">🕘 ${mg ? 'Tsy eo aho / hanova ora' : 'Je ne suis pas disponible / changer l\'heure'}</button>` : ''}
-      ${r.relay && ['to_centre', 'at_centre'].includes(r.step) ? `<div class="small muted">🏢 ${mg ? 'Mandalo ao amin\'ny centre Alefa ny colis-nao, avy eo livreur iray hafa no hitondra azy any aminao.' : 'Votre colis passe par le centre Alefa, puis un autre livreur vous l\'apporte.'}</div>` : ''}
+      ${r.relay && ['to_centre', 'at_centre'].includes(r.step) ? `<div class="small muted">🏢 ${mg ? 'Mandalo ao amin\'ny centre Colis.mg ny colis-nao, avy eo livreur iray hafa no hitondra azy any aminao.' : 'Votre colis passe par le centre Colis.mg, puis un autre livreur vous l\'apporte.'}</div>` : ''}
       <div class="small muted">${r.courier ? `${core.vehIcon(r.vehicle)} ${esc(r.courier)}` : r.done_at ? '' : (mg ? 'Mbola miandry livreur' : 'Livreur bientôt attribué')}${eta ? ` · ${mg ? 'Tonga ao anatin\'ny' : 'Arrivée dans'} ~${eta} min` : ''}
         ${r.position_at ? ` · ${mg ? 'toerana' : 'position'} ${mg ? 'tamin\'ny' : 'il y a'} ${ago(r.position_at)}${stale ? ` <span style="color:var(--orange)">(${mg ? 'toerana farany fantatra — mety tsy misy réseau ny livreur, hiseho ny lalany rehefa miverina ny réseau' : 'dernière position connue — le livreur a peut-être perdu le réseau, son trajet s\'affichera au retour du réseau'})</span>` : ''}` : ''}</div>`;
     const rs = app.querySelector('[data-resched]');
@@ -190,7 +190,7 @@ async function boot() {
 function courierLoginView() {
   app.innerHTML = `<div class="auth courier-auth"><div class="auth-card">
     ${langSwitch()}
-    <div class="auth-brand"><img src="/icon.svg" alt=""><div><b>Alefa <span style="color:var(--green)">Livreur</span></b><span class="muted small">${t('courier_space')}</span></div></div>
+    <div class="auth-brand"><img src="/icon.svg" alt=""><div><b>Colis.mg <span style="color:var(--green)">Livreur</span></b><span class="muted small">${t('courier_space')}</span></div></div>
     <form class="stack" data-form autocomplete="on">
       <label class="field"><span>${t('phone')}</span><input class="input" name="phone" type="tel" inputmode="tel" placeholder="034 12 345 67" required autocomplete="tel"></label>
       <label class="field"><span>${t('password')}</span><input class="input" name="password" type="password" required autocomplete="current-password"></label>
@@ -222,7 +222,7 @@ function authView(mode = 'login', role = 'client') {
   window.scrollTo(0, 0);
   app.innerHTML = `<div class="auth"><div class="auth-card">
     <div class="row between" style="margin-bottom:6px"><a href="/" class="small" data-act="home" style="text-decoration:none;font-weight:600">← ${state.lang === 'mg' ? 'Fandraisana' : 'Accueil'}</a>${langSwitch()}</div>
-    <div class="auth-brand"><img src="/icon.svg" alt=""><div><b>Alefa<i class="brand-mg"><b>.</b>mg</i></b><span class="muted small">${t('tagline')}</span></div></div>
+    <div class="auth-brand"><img src="/icon.svg" alt=""><div><b>Colis<i class="brand-mg"><b>.</b>mg</i></b><span class="muted small">${t('tagline')}</span></div></div>
     <div class="seg" style="margin-bottom:16px"><button data-act="mode" data-m="login" class="${mode === 'login' ? 'on' : ''}">${t('login')}</button><button data-act="mode" data-m="register" class="${mode === 'register' ? 'on' : ''}">${t('register')}</button></div>
     <form class="stack" data-form autocomplete="on">
       ${mode === 'register' ? `
@@ -234,7 +234,7 @@ function authView(mode = 'login', role = 'client') {
         <label class="row small"><input type="checkbox" name="is_business"> ${t('business')}</label>
         <label class="field hidden" data-company><span>${t('company')}</span><input class="input" name="company"></label>
         <div class="card" style="background:var(--bg);border:0" data-terms-sum><span class="small muted">…</span></div>
-        <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" name="accept_terms" data-accept> <span>${state.lang === 'mg' ? 'Novakiako ary ekeko ny' : 'J\'ai lu et j\'accepte les'} <a href="#" data-act="terms">${state.lang === 'mg' ? 'fepetra sy ny saran\'ny fanaterana' : 'conditions de livraison et les tarifs'}</a> ${state.lang === 'mg' ? 'Alefa.' : 'd\'Alefa.'}</span></label>` : ''}
+        <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" name="accept_terms" data-accept> <span>${state.lang === 'mg' ? 'Novakiako ary ekeko ny' : 'J\'ai lu et j\'accepte les'} <a href="#" data-act="terms">${state.lang === 'mg' ? 'fepetra sy ny saran\'ny fanaterana' : 'conditions de livraison et les tarifs'}</a> ${state.lang === 'mg' ? 'Colis.mg.' : 'de Colis.mg.'}</span></label>` : ''}
       <button class="btn primary lg block" type="submit">${mode === 'register' ? t('create_account') : t('sign_in')}</button>
       <p class="small muted" style="text-align:center">📍 <a href="/suivi">${state.lang === 'mg' ? 'Arahina ny colis-ko' : 'Suivre mon colis'}</a> · 🚲 <a href="/livreur">${t('courier_space_link')}</a></p>
     </form>

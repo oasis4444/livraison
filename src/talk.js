@@ -21,7 +21,7 @@ async function shipmentAccess(env, u, id) {
   const currentCourier = s.delivery_courier_id && (s.centre_out_at || !s.relay) ? s.delivery_courier_id : s.pickup_courier_id || s.courier_id || s.delivery_courier_id;
   return { s, role, confirmed, couriers, currentCourier: confirmed ? currentCourier : null, recipientId: recipient?.id || null };
 }
-const ROLE_FR = { centre: 'Centre Alefa', courier: 'Livreur', sender: 'Expéditeur', recipient: 'Destinataire' };
+const ROLE_FR = { centre: 'Centre Colis.mg', courier: 'Livreur', sender: 'Expéditeur', recipient: 'Destinataire' };
 
 async function listMessages(ctx, env) {
   const a = await shipmentAccess(env, ctx.user, ctx.params.id);
@@ -29,7 +29,7 @@ async function listMessages(ctx, env) {
   // Avant confirmation, le client ne voit pas le nom du livreur (et inversement).
   return json({
     role: a.role, can_courier: !!a.currentCourier, can_call: callTargets(a),
-    messages: rows.reverse().map((m) => ({ id: m.id, body: m.body, at: m.at, role: m.role, mine: m.user_id === ctx.user.id, author: m.role === 'centre' ? 'Centre Alefa' : m.name || ROLE_FR[m.role] })),
+    messages: rows.reverse().map((m) => ({ id: m.id, body: m.body, at: m.at, role: m.role, mine: m.user_id === ctx.user.id, author: m.role === 'centre' ? 'Centre Colis.mg' : m.name || ROLE_FR[m.role] })),
   });
 }
 async function postMessage(ctx, env) {
@@ -40,7 +40,7 @@ async function postMessage(ctx, env) {
   await run(env, 'INSERT INTO shipment_messages (shipment_id, user_id, role, body, at) VALUES (?,?,?,?,?)', a.s.id, u.id, a.role, body, now());
   // Tous les participants sont prévenus (sauf l'auteur) ; le centre ne reçoit que ce qui lui est adressé dans le fil.
   const to = [a.s.sender_id, a.recipientId, ...(a.confirmed ? a.couriers : [])].filter((x) => x && x !== u.id);
-  await notify(env, to, `chat:${a.s.id}`, `Message · ${a.s.ref}`, `${a.role === 'centre' ? 'Centre Alefa' : u.name} : ${body.slice(0, 120)}`);
+  await notify(env, to, `chat:${a.s.id}`, `Message · ${a.s.ref}`, `${a.role === 'centre' ? 'Centre Colis.mg' : u.name} : ${body.slice(0, 120)}`);
   return json({ ok: true }, 201);
 }
 
@@ -63,13 +63,13 @@ async function startCall(ctx, env) {
   const u = ctx.user, b = ctx.body;
   const offer = str(b.offer, { min: 10, max: 20000, name: 'Offre' });
   let to = null, sid = null, label = null;
-  if (b.to === 'support') { if (u.role === 'admin') fail(400, 'invalid', 'Vous êtes le service client'); to = SUPPORT; label = 'Service client Alefa'; }
+  if (b.to === 'support') { if (u.role === 'admin') fail(400, 'invalid', 'Vous êtes le service client'); to = SUPPORT; label = 'Service client Colis.mg'; }
   else if (b.shipment_id) {
     const a = await shipmentAccess(env, u, Number(b.shipment_id));
     if (!callTargets(a).includes(b.to)) fail(403, 'forbidden', 'Appel non disponible pour ce colis');
     to = b.to === 'courier' ? a.currentCourier : b.to === 'sender' ? a.s.sender_id : a.recipientId;
     sid = a.s.id;
-    if (!to) fail(404, 'not_found', 'Cette personne n\'a pas de compte Alefa : appelez-la par téléphone');
+    if (!to) fail(404, 'not_found', 'Cette personne n\'a pas de compte Colis.mg : appelez-la par téléphone');
   } else if (u.role === 'admin' && b.user_id) to = Number(b.user_id); // le centre peut appeler n'importe quel utilisateur
   else fail(400, 'invalid', 'Destinataire de l\'appel manquant');
   if (to === u.id) fail(400, 'invalid', 'Vous ne pouvez pas vous appeler vous-même');
@@ -79,7 +79,7 @@ async function startCall(ctx, env) {
   const peer = to > 0 ? await one(env, 'SELECT name, role FROM users WHERE id = ?', to) : null;
   // Fait sonner le téléphone même site fermé : toucher la notification ouvre l'application, qui affiche l'appel.
   const ring = to > 0 ? [to] : (await all(env, "SELECT id, role, perms FROM users WHERE role = 'admin' AND status = 'active'")).filter((x) => canSupport(x)).map((x) => x.id);
-  queuePush(env, ring, { title: '📞 Appel entrant', body: `${u.role === 'admin' ? 'Centre Alefa' : u.name} vous appelle — touchez pour répondre`, tag: 'call', ttl: 45, url: to > 0 && peer?.role === 'admin' ? '/#support' : null });
+  queuePush(env, ring, { title: '📞 Appel entrant', body: `${u.role === 'admin' ? 'Centre Colis.mg' : u.name} vous appelle — touchez pour répondre`, tag: 'call', ttl: 45, url: to > 0 && peer?.role === 'admin' ? '/#support' : null });
   return json({ id: r.meta.last_row_id, peer: label || peer?.name || 'Correspondant' }, 201);
 }
 async function myCall(env, u, id) {

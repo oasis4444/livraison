@@ -1,4 +1,4 @@
-// Central IA : connaissances écrites à partir des Paramètres réels d'Alefa (tarifs, conditions, fonctionnement),
+// Central IA : connaissances écrites à partir des Paramètres réels de Colis.mg (tarifs, conditions, fonctionnement),
 // en français et en malgache. Envoyées avec les données : l'assistant sait répondre aux questions « comment ? »
 // et « combien coûte ? » même quand rien n'est dans les tableaux de chiffres. Jamais de secret ni de mot de passe.
 import { catTable, centreShare } from './rules.js';
@@ -20,12 +20,12 @@ export function buildKnowledge(st) {
   const docs = [];
   const add = (titre, texte) => docs.push({ titre, texte: texte.replace(/\n{3,}/g, '\n\n').trim() });
 
-  add('Alefa.mg — présentation et contact', `Alefa.mg est un service de livraison de colis à vélo et à moto dans Antananarivo et ses environs, avec envoi vers les provinces par coopérative.
+  add('Colis.mg — présentation et contact', `Colis.mg est un service de livraison de colis à vélo et à moto dans Antananarivo et ses environs, avec envoi vers les provinces par coopérative.
 Slogan : livraison rapide et sécurisée, à moto ou à vélo. Récupération gratuite chez l'expéditeur (colis S et M), livraison aux clients de la boutique.
-Centre Alefa : ${addr}. Téléphone du service client : ${phone}. Horaires : du lundi au samedi, de 8 h à 17 h. Réservation aussi par Messenger (page Facebook « Alefa.mg - Service de livraison »).
+Centre Colis.mg : ${addr}. Téléphone du service client : ${phone}. Horaires : du lundi au samedi, de 8 h à 17 h. Réservation aussi par Messenger (page Facebook « Colis.mg - Service de livraison »).
 Application : un seul lien pour les clients, les livreurs et l'administration ; chacun arrive dans son espace selon son compte.
 
-Alefa.mg dia sampan-draharaha fanaterana entana amin'ny bisikileta sy moto eto Antananarivo sy ny manodidina, ary mandefa any amin'ny faritany amin'ny alalan'ny koperativa.
+Colis.mg dia sampan-draharaha fanaterana entana amin'ny bisikileta sy moto eto Antananarivo sy ny manodidina, ary mandefa any amin'ny faritany amin'ny alalan'ny koperativa.
 Centre : ${addr}. Laharana service client : ${phone}. Misokatra Alatsinainy ka hatramin'ny Asabotsy, 8 ora ka hatramin'ny 17 ora.`);
 
   add('Fonctionnement d\'une livraison de colis (étapes)', `1. L'expéditeur (souvent une boutique) crée l'envoi dans l'application : adresse de récupération, destinataire, adresse de livraison, taille du colis (S, M, L), type (colis ou document), options, et ce que le livreur doit encaisser. Le prix total s'affiche avant de valider.
@@ -49,13 +49,13 @@ Le tarif minimum est donc ${ar(z[0][1])} (« à partir de ${ar(z[0][1])} »).` :
 Suppléments de taille : ${cats.map((c) => `${c.k} ${c.fee ? `+${ar(c.fee)}` : 'inclus'}`).join(', ')}.
 Options : fragile +${ar(n('opt_fragile', 1000))} ; express +${ar(n('opt_express', 2000))} ; attente de plus de 10 minutes chez le destinataire +${ar(n('opt_wait', 500))} ; plusieurs colis à la même adresse : −${n('multi_discount', 50)} % sur les frais à partir du 2e ; encaissement d'une marchandise de plus de ${ar(n('big_value', 200000))} : +${n('big_value_pct', 1)} %.
 Récupération : gratuite pour S et M ; pour L : +${ar(n('pickup_fee_large', 2000))}, ou dépôt gratuit au centre par l'expéditeur.
-Périphérie : livraison à plus de ${n('periph_km', 8)} km du centre Alefa (Ambohidratrimo, Ivato, Talatamaty…) → au moins ${ar(z4)} (ou le tarif de la zone éloignée / très éloignée du lieu de livraison vu depuis le centre), même si le trajet est court.
+Périphérie : livraison à plus de ${n('periph_km', 8)} km du centre Colis.mg (Ambohidratrimo, Ivato, Talatamaty…) → au moins ${ar(z4)} (ou le tarif de la zone éloignée / très éloignée du lieu de livraison vu depuis le centre), même si le trajet est court.
 Récupération éloignée : lieu de récupération à plus de ${n('pickup_far1_km', 8)} km du centre → +${ar(n('pickup_far1_fee', 1000))} ; à plus de ${n('pickup_far2_km', 12)} km → +${ar(n('pickup_far2_fee', 2000))}.
 Exemple : un colis M livré à 5 km = ${zonesOn ? `${ar(z[1][1])} + ${ar(cats[1]?.fee || 0)} = ${ar(z[1][1] + (cats[1]?.fee || 0))}` : 'frais de l\'axe + supplément M'}.
 
 Saran-dalana : arakaraka ny halavirana (zone 1 ka hatramin'ny périphérie) ${zonesOn ? `manomboka ${ar(z[0][1])}` : ''}, ampiana ny haben'ny entana sy ny safidy (fragile, express). Maimaim-poana ny fakana entana kely sy salantsalany.`);
 
-  add('Tailles de colis acceptées (S, M, L) et objets interdits', `Alefa transporte seulement ce qui tient sur un vélo ou une moto : colis et documents (pas de repas, pas de meubles ni de matelas).
+  add('Tailles de colis acceptées (S, M, L) et objets interdits', `Colis.mg transporte seulement ce qui tient sur un vélo ou une moto : colis et documents (pas de repas, pas de meubles ni de matelas).
 ${cats.map((c) => `- ${c.k} : jusqu'à ${c.kg} kg et ${c.cm} cm${c.ex ? ` (ex. ${c.ex})` : ''} ; véhicule : ${c.vehicle === 'moto' ? 'moto' : 'vélo'} ; supplément ${c.fee ? ar(c.fee) : 'aucun'}.`).join('\n')}
 ${st.xl_enabled === '1' ? `XL : sur devis, minimum ${ar(n('xl_min_fee', 15000))}.` : 'Pas de XL : au-delà de L, l\'envoi est refusé.'}
 On retient la plus grande des deux : catégorie du poids ou de la taille. Limites : ${n('bike_max_kg', 15)} kg à vélo, ${n('moto_max_kg', 30)} kg à moto. Valeur de plus de ${ar(n('max_value', 300000))} : validation par l'administration.
@@ -68,7 +68,7 @@ Entana azo alefa : izay zakan'ny bisikileta na moto ihany. Tsy azo alefa : vola,
 Annulation avant la récupération : gratuite. Annulation par l'expéditeur après la récupération : le colis lui revient et il paie les frais.
 Refus par le destinataire : le destinataire paie les frais, le colis revient à l'expéditeur.
 Destinataire injoignable : ${n('max_attempts', 2)} tentatives, puis retour à l'expéditeur qui paie les frais. Retour à l'expéditeur : +${n('return_fee_percent', 50)} % des frais.
-Colis non récupéré au centre après ${n('centre_keep_days', 7)} jours : Alefa contacte l'expéditeur.
+Colis non récupéré au centre après ${n('centre_keep_days', 7)} jours : Colis.mg contacte l'expéditeur.
 Responsabilité : remboursement limité à la valeur déclarée${Number(st.liability_cap) ? `, au maximum ${ar(st.liability_cap)}` : ''}, sauf mauvais emballage ou contenu mal déclaré.
 Réclamations : dans les 48 heures après la livraison, avec le bouton « Réclamation » et une photo ; réponse sous 72 heures.
 Code PIN : le destinataire le donne au livreur à la remise ; sans lui la livraison n'est pas confirmée. Suivi en direct par lien (position du livreur visible seulement pendant la livraison).
@@ -82,7 +82,7 @@ Vendeurs : le centre reverse la valeur encaissée à chaque boutique (versement 
 
 Vola : anjaran'ny centre ${ar(tiers[0][1])} / ${ar(tiers[1][1])} / ${ar(tiers[2][1])} arakaraka ny saran-dalana ; ny ambiny ho an'ny livreur manatitra. Ny livreur dia mamerina ny vola voaray any amin'ny centre, ary ny centre no mandoa ny mpivarotra.`);
 
-  add('Utilisation de l\'administration Alefa (menus)', `Tableau de bord : activité du jour, colis à programmer, alertes, livraisons du jour par livreur.
+  add('Utilisation de l\'administration Colis.mg (menus)', `Tableau de bord : activité du jour, colis à programmer, alertes, livraisons du jour par livreur.
 Suivi des livraisons : carte et liste filtrable, colis en retard en rouge (sans livreur depuis longtemps, créneau dépassé, oublié au centre), temps passé à chaque étape.
 Carte en direct : position des livreurs en service, une couleur par livreur.
 Colis : liste complète (expéditeur, destinataire, livreurs, valeur, frais, payé ou non) ; filtres appliqués tout seuls ; + Colis pour en créer, Import Excel pour en créer plusieurs, Excel pour exporter.

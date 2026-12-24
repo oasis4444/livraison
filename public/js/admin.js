@@ -57,7 +57,7 @@ export async function mount(el) {
   if (!document.querySelector('link[data-admin-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/css/admin.css'; l.dataset.adminCss = '1'; document.head.append(l); }
   const u = state.user;
   root.innerHTML = `<div class="admin ad">
-    <aside class="side" id="side"><a class="logo" href="#dash"><img src="/icon.svg" alt=""><span>Alefa<i class="brand-mg"><b>.</b>mg</i></span></a><div class="ad-label">Administration</div><nav id="nav"></nav>
+    <aside class="side" id="side"><a class="logo" href="#dash"><img src="/icon.svg" alt=""><span>Colis<i class="brand-mg"><b>.</b>mg</i></span></a><div class="ad-label">Administration</div><nav id="nav"></nav>
       <div class="ad-me"><span class="ad-av">${esc(initials(u.name))}</span><div><b>${esc(u.name)}</b><small>${esc(phoneFmt(u.phone))}</small></div>
         <button data-act="profile" title="Mon compte : numéro et mot de passe">${aic('gear')}</button><button data-act="logout" title="Déconnexion">${aic('out')}</button></div>
       <button class="ad-acc" data-act="profile">${aic('gear')} Mon compte : numéro et mot de passe</button></aside>
@@ -107,7 +107,7 @@ function startCentralIA() {
   const s = document.createElement('script');
   s.src = '/js/centralia-kit.js';
   s.onload = () => window.CentralIA.init({
-    nom: 'Alefa Livraison', cle: 'alefa-admin', couleur: '#1a6fa3',
+    nom: 'Colis.mg Livraison', cle: 'alefa-admin', couleur: '#1a6fa3',
     utilisateur: () => state.user?.name || '',
     visible: () => !!state.user && state.user.role === 'admin' && !state.user.perms,
     admin: () => !!state.user && state.user.role === 'admin' && !state.user.perms,
@@ -225,7 +225,7 @@ const VIEWS = {
       el.insertAdjacentHTML('beforebegin', '');
       const hd = document.createElement('div');
       hd.className = 'row between'; hd.style.marginBottom = '6px';
-      hd.innerHTML = t ? `<b>${t.role === 'courier' ? '🚲 Livreur' : '👤 Client'} ${esc(t.name)}</b><span class="row" style="gap:6px"><button class="btn sm primary" data-callu>📞 Appeler (Alefa)</button><a class="btn sm" href="tel:${esc(t.phone)}">${esc(phoneFmt(t.phone))}</a></span>` : '';
+      hd.innerHTML = t ? `<b>${t.role === 'courier' ? '🚲 Livreur' : '👤 Client'} ${esc(t.name)}</b><span class="row" style="gap:6px"><button class="btn sm primary" data-callu>📞 Appeler (Colis.mg)</button><a class="btn sm" href="tel:${esc(t.phone)}">${esc(phoneFmt(t.phone))}</a></span>` : '';
       hd.querySelector('[data-callu]')?.addEventListener('click', () => import('./talk.js').then((m) => m.callUser({ user_id: t.user_id, name: t.name })));
       const body = document.createElement('div');
       el.append(hd, body);
@@ -603,7 +603,7 @@ const VIEWS = {
           <div class="row">${f('zone4_km', 'Périphérie : jusqu\'à (km)')}${f('zone4_fee', 'Frais (Ar)')}</div>
           <div class="row">${f('zone5_km', 'Zone éloignée : jusqu\'à (km)')}${f('zone5_fee', 'Frais (Ar)')}</div>
           ${f('zone6_fee', 'Zone très éloignée, au-delà (Ar)', 'Ou sur devis')}
-          ${f('periph_km', 'Livraison loin du centre : à plus de (km du centre Alefa, vol d\'oiseau)', 'Au moins le tarif Périphérie (ou la zone du lieu de livraison vue depuis le centre), même si le trajet est court. 0 = désactivé')}
+          ${f('periph_km', 'Livraison loin du centre : à plus de (km du centre Colis.mg, vol d\'oiseau)', 'Au moins le tarif Périphérie (ou la zone du lieu de livraison vue depuis le centre), même si le trajet est court. 0 = désactivé')}
           <div class="row">${f('pickup_far1_km', 'Récupération éloignée : à plus de (km du centre)')}${f('pickup_far1_fee', 'Frais de récupération (Ar)')}</div>
           <div class="row">${f('pickup_far2_km', 'Très éloignée : à plus de (km du centre)')}${f('pickup_far2_fee', 'Frais de récupération (Ar)')}</div>
           <div class="row">${f('multi_discount', 'Plusieurs colis, même adresse (− %)', 'À partir du 2e colis')}${f('xl_min_fee', 'XL : devis minimum (Ar)')}</div>
@@ -782,7 +782,7 @@ const VIEWS = {
       <div class="panel stack" style="margin-bottom:16px;border:2px solid ${ts.connected ? 'var(--green)' : 'var(--line)'}">
         <div class="row between wrap"><h3>🛒 Tsena Ampandrana — synchronisation automatique</h3>
           ${ts.connected ? '<span class="status-pill st-delivered">● Connecté</span>' : '<span class="status-pill st-suspended">Non connecté</span>'}</div>
-        <p class="small">Chaque livraison <b>« En attente »</b> saisie dans Tsena arrive ici toute seule comme colis (en moins d'une minute). En retour, Alefa met à jour Tsena : <b>En cours</b> dès que le livreur part, <b>Livrée</b> à la remise, avec le nom du livreur et le code de réception.</p>
+        <p class="small">Chaque livraison <b>« En attente »</b> saisie dans Tsena arrive ici toute seule comme colis (en moins d'une minute). En retour, Colis.mg met à jour Tsena : <b>En cours</b> dès que le livreur part, <b>Livrée</b> à la remise, avec le nom du livreur et le code de réception.</p>
         ${ts.connected ? `<div class="small">Compte : <b>${esc(ts.email)}</b> · Boutique : <b>${esc(ts.shop_name)}</b> ${esc(phoneFmt(ts.shop_phone))} · ${ts.linked} livraison(s) reliée(s)<br>
           Dernière synchro : ${ts.last_sync ? dt(ts.last_sync) : '—'}${res.imported != null ? ` · ${res.imported} importée(s), ${res.updated} mise(s) à jour` : ''}</div>
           ${ts.last_error ? `<div class="small" style="color:var(--red)">⚠ ${esc(ts.last_error)}</div>` : ''}
@@ -795,8 +795,8 @@ const VIEWS = {
           <td class="small" style="color:${x.ok ? 'inherit' : 'var(--red)'}">${x.ok ? '✓' : '⚠'} ${esc(x.message || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucun échange pour le moment.</td></tr>'}</tbody></table></div>
         <p class="tiny muted">Les opérations en échec sont relancées automatiquement chaque minute.</p></details>
       <div class="grid2" style="margin-bottom:16px"><div class="panel stack">
-        <h3>① Le plus simple : le lien « Alefa » (aucun développement)</h3>
-        <p class="small">Dans le logiciel de vente, ajoutez un bouton <b>« Livrer avec Alefa »</b> qui ouvre ce lien en remplaçant les valeurs par celles de la commande. Le vendeur (connecté à Alefa) voit le formulaire déjà rempli et appuie sur <b>Envoyer</b>.</p>
+        <h3>① Le plus simple : le lien « Colis.mg » (aucun développement)</h3>
+        <p class="small">Dans le logiciel de vente, ajoutez un bouton <b>« Livrer avec Colis.mg »</b> qui ouvre ce lien en remplaçant les valeurs par celles de la commande. Le vendeur (connecté à Colis.mg) voit le formulaire déjà rempli et appuie sur <b>Envoyer</b>.</p>
         <pre style="background:#0f2638;color:#d6e8f5;padding:12px;border-radius:12px;white-space:pre-wrap;word-break:break-all;font-size:.8rem">${esc(base)}/envoyer?ref=<b style="color:#ffe81a">N°COMMANDE</b>&nom=<b style="color:#ffe81a">NOM</b>&tel=<b style="color:#ffe81a">TELEPHONE</b>&adresse=<b style="color:#ffe81a">ADRESSE</b>&valeur=<b style="color:#ffe81a">MONTANT</b>&desc=<b style="color:#ffe81a">ARTICLE</b></pre>
         <div class="row wrap">${[['ref', 'CMD-1042'], ['nom', 'Rasoa'], ['tel', '0341234567'], ['adresse', 'Behoririka'], ['valeur', '25000'], ['desc', 'Robe']].map(([k, ph]) => `<input class="input" data-gl="${k}" placeholder="${k}" value="${ph}" style="width:130px">`).join('')}<button class="btn sm primary" data-act="genlink">Générer</button></div>
         <div class="small" style="word-break:break-all"><code data-glout></code></div><a class="btn sm" data-gltest target="_blank" rel="noopener" href="#">Tester le lien ↗</a>
@@ -1503,7 +1503,7 @@ function tsenaForm() {
     <label class="field"><span>Adresse du logiciel</span><input class="input" name="url" value="https://tsena-ampandrana.web.app" required></label>
     <label class="field"><span>E-mail du compte Tsena</span><input class="input" name="email" type="email" autocomplete="off" required></label>
     <label class="field"><span>Mot de passe Tsena</span><input class="input" name="password" type="password" autocomplete="off" required></label>
-    <p class="tiny muted">Utilisé une seule fois pour obtenir l'autorisation ; Alefa ne garde pas le mot de passe.</p>
+    <p class="tiny muted">Utilisé une seule fois pour obtenir l'autorisation ; Colis.mg ne garde pas le mot de passe.</p>
     <label class="field"><span>Nom de la boutique (expéditeur des colis)</span><input class="input" name="shop_name" value="Tsena Ampandrana" required></label>
     <label class="field"><span>Téléphone de la boutique</span><input class="input" name="shop_phone" required placeholder="034 00 000 00"></label>
     <label class="field"><span>Adresse de récupération</span><input class="input" name="pickup_addr" placeholder="Ampandrana, Antananarivo"></label>

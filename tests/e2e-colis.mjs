@@ -303,7 +303,7 @@ try {
   });
   await step('même navigateur : admin et livreur connectés en même temps, l\'actualisation garde chaque espace', async () => {
     const lp = await admin.context().newPage(); watch(lp, 'admin-livreur');
-    await lp.goto(BASE + '/livreur'); await lp.waitForSelector('text=Alefa Livreur');
+    await lp.goto(BASE + '/livreur'); await lp.waitForSelector('text=Colis.mg Livreur');
     await lp.fill('[name=phone]', '034 11 111 11'); await lp.fill('[name=password]', 'velo1234'); await lp.click('[type=submit]');
     await lp.waitForSelector('[data-t=plan] >> visible=true');
     await admin.reload(); await admin.waitForSelector('text=Logiciels de vente', { timeout: 15000 });

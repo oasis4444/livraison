@@ -22,12 +22,12 @@ const D = {
     cancel_request: 'Annuler la demande', your_courier: 'Votre livreur', call: 'Appeler', chat: 'Message', send: 'Envoyer', pin_title: 'Code de livraison',
     pin_help: 'Donnez ce code au livreur à la réception du colis.', st_open: 'En attente', st_assigned: 'Livreur en route', st_picked_up: 'Colis récupéré',
     st_delivered: 'Livrée', st_cancelled: 'Annulée', st_expired: 'Expirée', rate: 'Évaluez votre livreur', comment: 'Commentaire', thanks: 'Merci !',
-    home: 'Accueil', history: 'Historique', favorites: 'Favoris', profile: 'Profil', complaint: 'Réclamation', sos: 'SOS', sos_confirm: 'Envoyer une alerte SOS à l\'équipe Alefa avec votre position ?',
+    home: 'Accueil', history: 'Historique', favorites: 'Favoris', profile: 'Profil', complaint: 'Réclamation', sos: 'SOS', sos_confirm: 'Envoyer une alerte SOS à l\'équipe Colis.mg avec votre position ?',
     sos_sent: 'Alerte SOS envoyée. L\'équipe vous contacte.', min: 'min', eta: 'Arrivée estimée', distance: 'Distance', couriers_near: 'livreurs à proximité',
     available: 'Disponible', unavailable: 'Indisponible', requests: 'Demandes', wallet: 'Revenus', go_online: 'Passez disponible pour recevoir des demandes.',
     no_requests: 'Aucune demande à proximité pour le moment.', propose: 'Proposer', accept_price: 'Accepter', my_offer: 'Votre offre', waiting_client: 'En attente du client',
     to_pickup: 'jusqu\'au départ', picked: 'Colis récupéré', delivered_btn: 'Colis livré', enter_pin: 'Code PIN du destinataire', navigate: 'Itinéraire',
-    pending_validation: 'Compte en attente de validation', pending_help: 'L\'équipe Alefa vérifie vos documents (CIN, vélo). Vous serez notifié dès la validation.',
+    pending_validation: 'Compte en attente de validation', pending_help: 'L\'équipe Colis.mg vérifie vos documents (CIN, vélo). Vous serez notifié dès la validation.',
     balance: 'Solde', today: 'Aujourd\'hui', week: '7 jours', total: 'Total', commission: 'Commission', transactions: 'Opérations', save: 'Enregistrer',
     language: 'Langue', change_password: 'Changer le mot de passe', current_password: 'Mot de passe actuel', new_password: 'Nouveau mot de passe',
     add_favorite: 'Ajouter cette adresse', label: 'Nom (Maison, Bureau…)', empty: 'Rien pour le moment.', details_btn: 'Détails', withdraw: 'Retirer',
@@ -37,7 +37,7 @@ const D = {
     courier_space: 'Espace livreur', courier_space_link: 'Espace livreur →', gps_required_login: 'Le GPS de votre téléphone doit être activé pour travailler.',
     gps_off_title: 'Activez votre GPS', gps_off_text: 'Votre position est obligatoire : sans GPS, vous ne recevez aucune demande et les clients ne vous voient pas.', gps_denied_title: 'Accès à la position refusé', gps_retry: 'Réessayer', gps_searching: 'Recherche du signal GPS…', gps_ok: 'GPS actif',
     gps_step_android: 'Android : faites glisser le haut de l\'écran → touchez « Position / Localisation » pour l\'activer.', gps_step_iphone: 'iPhone : Réglages → Confidentialité → Service de localisation → Activé (et Safari/Chrome : « Lorsque l\'app est active »).', gps_step_browser: 'Navigateur : touchez 🔒 à gauche de l\'adresse → Autorisations → Position → Autoriser, puis rechargez.',
-    courier_contact: 'Vous êtes livreur ? Les comptes livreurs sont créés par l\'administration Alefa.', my_axe: 'Mon axe', next_axe: 'Ensuite', off_schedule: 'Hors de vos horaires de travail', free_axe: 'Toute la zone',
+    courier_contact: 'Vous êtes livreur ? Les comptes livreurs sont créés par l\'administration Colis.mg.', my_axe: 'Mon axe', next_axe: 'Ensuite', off_schedule: 'Hors de vos horaires de travail', free_axe: 'Toute la zone',
     pay_to: 'Payez au numéro', subscription_until: 'Abonnement valide jusqu\'au', offline_mode: 'Connexion perdue — dernière position affichée',
   },
   mg: {
@@ -54,12 +54,12 @@ const D = {
     cancel_request: 'Hanafoana ny fangatahana', your_courier: 'Ny mpitondra anao', call: 'Hiantso', chat: 'Hafatra', send: 'Alefa', pin_title: 'Kaody fanaterana',
     pin_help: 'Omeo ny mpitondra io kaody io rehefa voaray ny entana.', st_open: 'Miandry', st_assigned: 'Eny an-dalana ny mpitondra', st_picked_up: 'Voaray ny entana',
     st_delivered: 'Tonga', st_cancelled: 'Nofoanana', st_expired: 'Lany daty', rate: 'Omeo naoty ny mpitondra', comment: 'Hevitra', thanks: 'Misaotra!',
-    home: 'Fandraisana', history: 'Tantara', favorites: 'Tiana', profile: 'Mombamomba', complaint: 'Fitarainana', sos: 'SOS', sos_confirm: 'Handefa fanairana SOS any amin\'ny ekipa Alefa miaraka amin\'ny toerana misy anao?',
+    home: 'Fandraisana', history: 'Tantara', favorites: 'Tiana', profile: 'Mombamomba', complaint: 'Fitarainana', sos: 'SOS', sos_confirm: 'Handefa fanairana SOS any amin\'ny ekipa Colis.mg miaraka amin\'ny toerana misy anao?',
     sos_sent: 'Lasa ny SOS. Hiantso anao ny ekipa.', min: 'min', eta: 'Fotoana hahatongavana', distance: 'Halavirana', couriers_near: 'mpitondra eo akaiky',
     available: 'Vonona', unavailable: 'Tsy vonona', requests: 'Fangatahana', wallet: 'Vola miditra', go_online: 'Ataovy vonona ianao mba hahazo fangatahana.',
     no_requests: 'Tsy misy fangatahana eo akaiky amin\'izao.', propose: 'Hanolotra', accept_price: 'Ekena', my_offer: 'Ny tolotrao', waiting_client: 'Miandry ny mpanjifa',
     to_pickup: 'mankany amin\'ny toerana halaina', picked: 'Voaray ny entana', delivered_btn: 'Tonga ny entana', enter_pin: 'Kaody PIN an\'ny mpandray', navigate: 'Lalana',
-    pending_validation: 'Miandry fankatoavana ny kaontinao', pending_help: 'Hamarinin\'ny ekipa Alefa ny taratasinao (CIN, bisikileta). Hampandrenesina ianao raha vita.',
+    pending_validation: 'Miandry fankatoavana ny kaontinao', pending_help: 'Hamarinin\'ny ekipa Colis.mg ny taratasinao (CIN, bisikileta). Hampandrenesina ianao raha vita.',
     balance: 'Ambim-bola', today: 'Androany', week: '7 andro', total: 'Totaliny', commission: 'Komisiona', transactions: 'Fihetsiky ny vola', save: 'Tehirizina',
     language: 'Fiteny', change_password: 'Hanova teny miafina', current_password: 'Teny miafina ankehitriny', new_password: 'Teny miafina vaovao',
     add_favorite: 'Tehirizina ity adiresy ity', label: 'Anarana (Trano, Birao…)', empty: 'Tsy misy aloha.', details_btn: 'Antsipiriany', withdraw: 'Hanala',
@@ -69,7 +69,7 @@ const D = {
     courier_space: 'Toerana ho an\'ny mpitondra entana', courier_space_link: 'Ho an\'ny mpitondra entana →', gps_required_login: 'Tsy maintsy mirehitra ny GPS-n\'ny findainao vao afaka miasa.',
     gps_off_title: 'Alefaso ny GPS', gps_off_text: 'Tsy maintsy fantatra ny toerana misy anao: raha tsy misy GPS, tsy mahazo fangatahana ianao ary tsy hitan\'ny mpanjifa.', gps_denied_title: 'Tsy nomena alalana ny toerana', gps_retry: 'Andramo indray', gps_searching: 'Mitady ny GPS…', gps_ok: 'Mandeha ny GPS',
     gps_step_android: 'Android: sintony midina ny ambony efijery → tsindrio « Position / Localisation » hampandehanana azy.', gps_step_iphone: 'iPhone: Réglages → Confidentialité → Service de localisation → Activé.', gps_step_browser: 'Navigateur: tsindrio ny 🔒 eo akaikin\'ny adiresy → Autorisations → Position → Autoriser, dia avereno sokafana.',
-    courier_contact: 'Mpitondra entana ianao? Ny administration Alefa no mamorona ny kaontin\'ny mpitondra.', my_axe: 'Ny faritra iasako', next_axe: 'Manaraka', off_schedule: 'Ivelan\'ny ora fiasanao', free_axe: 'Faritra rehetra',
+    courier_contact: 'Mpitondra entana ianao? Ny administration Colis.mg no mamorona ny kaontin\'ny mpitondra.', my_axe: 'Ny faritra iasako', next_axe: 'Manaraka', off_schedule: 'Ivelan\'ny ora fiasanao', free_axe: 'Faritra rehetra',
     pay_to: 'Aloavy amin\'ny laharana', subscription_until: 'Manan-kery hatramin\'ny', offline_mode: 'Tapaka ny fifandraisana — toerana farany no aseho',
   },
 };
@@ -436,7 +436,7 @@ function pushBanner(kind) {
   const el = document.createElement('div');
   el.className = 'push-banner';
   el.innerHTML = `<div class="push-ic">🔔</div><div class="grow"><b>${mg ? 'Mahazoa fampandrenesana na mihidy aza ny site' : 'Recevez vos alertes même site fermé'}</b>
-    <small>${ios ? (mg ? 'iPhone : tsindrio ⬆️ « Partager » → « Sur l\'écran d\'accueil », sokafy avy eo Alefa.mg.' : 'iPhone : touchez ⬆️ « Partager » → « Sur l\'écran d\'accueil », puis ouvrez Alefa.mg depuis l\'icône.')
+    <small>${ios ? (mg ? 'iPhone : tsindrio ⬆️ « Partager » → « Sur l\'écran d\'accueil », sokafy avy eo Colis.mg.' : 'iPhone : touchez ⬆️ « Partager » → « Sur l\'écran d\'accueil », puis ouvrez Colis.mg depuis l\'icône.')
       : (mg ? 'Colis vaovao, hafatra, antso : maneno ao amin\'ny finday na tsy misokatra aza.' : 'Nouveaux colis, messages et appels sonnent sur le téléphone, même application fermée.')}</small></div>
     ${ios ? '' : `<button class="btn primary sm" data-pon>${mg ? 'Alefa' : 'Activer'}</button>`}<button class="push-x" data-plater aria-label="Plus tard">✕</button>`;
   document.body.append(el);
@@ -456,8 +456,8 @@ export function pushHelp() {
   modal(mg ? '🔔 Hamerina ny fampandrenesana' : '🔔 Réactiver les notifications', `<div class="stack small">
     <p style="margin:0">${mg ? 'Nolavina ny fampandrenesana tamin\'ity finday ity. Hamerenana azy :' : 'Les notifications ont été refusées sur ce téléphone. Pour les réactiver :'}</p>
     <p style="margin:0"><b>Android (Chrome)</b> : ${mg ? 'tsindrio ny 🔒 eo akaikin\'ny adiresy → Autorisations → Notifications → Autoriser, dia avereno sokafana.' : 'touchez 🔒 à gauche de l\'adresse → Autorisations → Notifications → Autoriser, puis rouvrez le site.'}</p>
-    <p style="margin:0"><b>${mg ? 'Application napetraka' : 'Application installée'}</b> : ${mg ? 'Paramètres ny finday → Applications → Alefa.mg → Notifications → Alefa.' : 'Paramètres du téléphone → Applications → Alefa.mg → Notifications → Activer.'}</p>
-    <p style="margin:0"><b>iPhone</b> : ${mg ? 'Réglages → Notifications → Alefa.mg → Autoriser.' : 'Réglages → Notifications → Alefa.mg → Autoriser.'}</p></div>`);
+    <p style="margin:0"><b>${mg ? 'Application napetraka' : 'Application installée'}</b> : ${mg ? 'Paramètres ny finday → Applications → Colis.mg → Notifications → Colis.mg.' : 'Paramètres du téléphone → Applications → Colis.mg → Notifications → Activer.'}</p>
+    <p style="margin:0"><b>iPhone</b> : ${mg ? 'Réglages → Notifications → Colis.mg → Autoriser.' : 'Réglages → Notifications → Colis.mg → Autoriser.'}</p></div>`);
 }
 
 // ---------------------------------------------------------------- installer l'application (icône sur l'écran)
@@ -483,7 +483,7 @@ function showInstall() {
   installAsked = true;
   document.querySelector('.push-banner')?.remove();
   const mg = state.lang === 'mg', courier = location.pathname.startsWith('/livreur') || document.title.includes('Livreur');
-  const name = courier ? 'Alefa Livreur' : 'Alefa.mg';
+  const name = courier ? 'Colis.mg Livreur' : 'Colis.mg';
   const how = installEvt ? '' : isIOS()
     ? (mg ? 'Tsindrio ⬆️ « Partager » eo ambany, avy eo « Sur l\'écran d\'accueil » → « Ajouter ».' : 'Touchez ⬆️ « Partager » en bas, puis « Sur l\'écran d\'accueil » → « Ajouter ».')
     : (mg ? 'Tsindrio ⋮ eo ambony ankavanana, avy eo « Installer l\'application » na « Ajouter à l\'écran d\'accueil ».' : 'Touchez ⋮ en haut à droite, puis « Installer l\'application » ou « Ajouter à l\'écran d\'accueil ».');
@@ -525,7 +525,7 @@ export function whereCard(w, team) {
 
 // ---------------------------------------------------------------- GPS permanent (application « Traccar Client »)
 // Le site ne peut pas suivre le téléphone quand il est fermé : une petite application gratuite le fait
-// (arrière-plan, écran éteint, points gardés sans réseau) et envoie la position à Alefa avec la clé du livreur.
+// (arrière-plan, écran éteint, points gardés sans réseau) et envoie la position à Colis.mg avec la clé du livreur.
 export async function gpsSetup({ base, name, admin = false }) {
   const mg = state.lang === 'mg';
   let info = await api('POST', base, {});
@@ -646,7 +646,7 @@ export async function profileForm() {
     <input class="input hidden" type="password" placeholder="${t('current_password')}" data-infopw autocomplete="current-password">
     <button class="btn primary block" data-info>${t('save')}</button>` : ''}
     ${u.role === 'client' ? `<h3 style="margin-top:18px">${mg ? 'Handraisako ny volako' : 'Recevoir mes paiements'}</h3>
-    <p class="tiny muted" style="margin:0">${mg ? 'Alefan\'i Alefa amin\'ity laharana ity ny vidin\'ny entana nolafosina.' : 'Alefa vous verse ici la valeur des colis livrés (une fois l\'argent rapporté par le livreur).'}</p>
+    <p class="tiny muted" style="margin:0">${mg ? 'Alefan\'i Colis.mg amin\'ity laharana ity ny vidin\'ny entana nolafosina.' : 'Colis.mg vous verse ici la valeur des colis livrés (une fois l\'argent rapporté par le livreur).'}</p>
     <label class="field"><span>${mg ? 'Fomba' : 'Moyen'}</span><select class="input" data-pm>${Object.entries(PAY_M).map(([k, l]) => `<option value="${k}" ${(pay?.method || 'mvola') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="field" data-pmphone><span>${mg ? 'Laharana Mobile Money' : 'Numéro Mobile Money'}</span><input class="input" type="tel" data-pp value="${esc(pay?.phone ? phoneFmt(pay.phone) : phoneFmt(u.phone))}"></label>
     <label class="field" data-pmphone><span>${mg ? 'Anaran\'ny tompon\'ny kaonty' : 'Nom du titulaire du compte'}</span><input class="input" data-ph value="${esc(pay?.holder || u.name)}"></label>
@@ -701,7 +701,7 @@ const bubbles = (msgs, mineIsCentre) => msgs.map((x) => {
   const mine = mineIsCentre ? x.from_centre : !x.from_centre;
   return `<div style="display:flex;justify-content:${mine ? 'flex-end' : 'flex-start'};margin:4px 0"><div style="max-width:80%;padding:8px 10px;border-radius:12px;background:${mine ? 'var(--green-soft)' : 'var(--bg)'}">
     ${x.shipment ? `<div class="tiny muted">📦 ${esc(x.shipment)}</div>` : ''}<div class="small" style="white-space:pre-wrap">${esc(x.body)}</div>
-    <div class="tiny muted" style="text-align:right">${x.label != null ? esc(x.label) : x.from_centre ? (x.author ? esc(x.author.split(' ')[0]) + ' · ' : '') + 'Alefa' : ''} ${dt(x.at)}</div></div></div>`;
+    <div class="tiny muted" style="text-align:right">${x.label != null ? esc(x.label) : x.from_centre ? (x.author ? esc(x.author.split(' ')[0]) + ' · ' : '') + 'Colis.mg' : ''} ${dt(x.at)}</div></div></div>`;
 }).join('');
 export function chatPanel(el, { load, send, centre = false, refs = [] }) {
   const mg = state.lang === 'mg';
@@ -740,7 +740,7 @@ export function chatBubble(kind, { phone = '038 51 201 42', onLogin = null, onOp
   const setN = (n) => { const e = b.querySelector('[data-bn]'); e.textContent = n > 9 ? '9+' : n; e.classList.toggle('hidden', !n); };
   b.onclick = () => {
     if (kind !== 'guest') return onOpen ? onOpen() : supportChat();
-    const m = modal(`💬 ${mg ? 'Mifandraisa aminay' : 'Contactez Alefa.mg'}`, `<div class="stack">
+    const m = modal(`💬 ${mg ? 'Mifandraisa aminay' : 'Contactez Colis.mg'}`, `<div class="stack">
       <p class="small muted" style="margin:0">${mg ? 'Alatsinainy ka hatramin\'ny Sabotsy, 8 ora – 17 ora.' : 'Du lundi au samedi, de 8 h à 17 h.'}</p>
       <a class="btn primary block lg" href="tel:${esc(tel)}">${symbol('phone')} ${mg ? 'Antsoy' : 'Appeler'} ${esc(phone)}</a>
       <a class="btn block" href="sms:${esc(tel)}">✉️ ${mg ? 'Handefa SMS' : 'Envoyer un SMS'}</a>
@@ -756,8 +756,8 @@ export function removeChatBubble() { document.querySelector('.chat-bubble')?.rem
 // Fenêtre « 💬 Service client » pour un client ou un livreur.
 export async function supportChat(refs = []) {
   const mg = state.lang === 'mg';
-  const m = modal(`💬 ${mg ? 'Service client Alefa' : 'Service client Alefa'}`, `<div class="chat-calls" style="margin-bottom:10px"><button class="btn sm primary" data-callsup>${symbol('phone')} ${mg ? 'Antsoy ny sampana mpanjifa' : 'Appeler le service client'}</button></div><div data-chat></div>`);
-  m.el.querySelector('[data-callsup]').onclick = () => import('./talk.js').then((t) => t.callUser({ to: 'support', name: mg ? 'Sampana mpanjifa Alefa' : 'Service client Alefa' }));
+  const m = modal(`💬 ${mg ? 'Service client Colis.mg' : 'Service client Colis.mg'}`, `<div class="chat-calls" style="margin-bottom:10px"><button class="btn sm primary" data-callsup>${symbol('phone')} ${mg ? 'Antsoy ny sampana mpanjifa' : 'Appeler le service client'}</button></div><div data-chat></div>`);
+  m.el.querySelector('[data-callsup]').onclick = () => import('./talk.js').then((t) => t.callUser({ to: 'support', name: mg ? 'Sampana mpanjifa Colis.mg' : 'Service client Colis.mg' }));
   const p = chatPanel(m.el.querySelector('[data-chat]'), {
     load: async () => (await api('GET', '/api/support')).messages,
     send: (body, ref) => api('POST', '/api/support', { body, ref }), refs,

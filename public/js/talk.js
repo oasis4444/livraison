@@ -12,7 +12,7 @@ function screen({ name, status, incoming = false }) {
   const el = document.createElement('div');
   el.className = 'call-screen';
   el.innerHTML = `<div class="call-card">
-    <div class="call-brand"><img src="/icon.svg" alt="" width="22" height="22"> ${L2('Appel Alefa', 'Antso Alefa')}</div>
+    <div class="call-brand"><img src="/icon.svg" alt="" width="22" height="22"> ${L2('Appel Colis.mg', 'Antso Colis.mg')}</div>
     <div class="call-av ${incoming ? 'pulse' : ''}">${esc(initials(name || '?'))}</div>
     <div class="call-name">${esc(name || '')}</div>
     <div class="call-st" data-st>${esc(status)}</div>
@@ -149,7 +149,7 @@ export async function openShipChat(id, { ref = '' } = {}) {
   try { info = await api('GET', `/api/shipments/${id}/messages`); } catch (e) { return toastErr(e); }
   const m = modal(`${L2('Discussion', 'Resaka')}${ref ? ` · ${ref}` : ''}`, `<div class="stack">
     ${info.can_call.length ? `<div class="chat-calls">${info.can_call.map((k) => `<button class="btn sm" data-call="${k}">${symbol('phone')} ${L2('Appeler', 'Antsoy')} ${L2(...WHO[k])}</button>`).join('')}</div>` : ''}
-    <p class="tiny muted">${L2('Messages visibles par l\'expéditeur, le destinataire, le livreur et le centre Alefa.', 'Hitan\'ny mpandefa, ny mpandray, ny livreur ary ny centre Alefa ireo hafatra ireo.')}</p>
+    <p class="tiny muted">${L2('Messages visibles par l\'expéditeur, le destinataire, le livreur et le centre Colis.mg.', 'Hitan\'ny mpandefa, ny mpandray, ny livreur ary ny centre Colis.mg ireo hafatra ireo.')}</p>
     <div data-chat></div></div>`);
   m.el.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => callUser({ to: b.dataset.call, shipment_id: id, name: L2(...WHO[b.dataset.call]) })));
   const p = chatPanel(m.el.querySelector('[data-chat]'), {

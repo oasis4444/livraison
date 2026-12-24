@@ -40,7 +40,7 @@ test('Planning des livreurs : matin / après-midi en un clic, enregistré tout d
   assert.deepEqual([c.am, c.pm, c.days, c.other], [axes.Analakely, axes.Ivandry, '12345', 1]);
   // Trajet par défaut : du centre vers le cœur de l'axe
   const am = db.prepare('SELECT * FROM courier_axes WHERE courier_id = ? AND start_min = 480').get(hery);
-  assert.equal(am.from_addr, 'Centre Alefa'); assert.equal(am.to_addr, 'Analakely'); assert.ok(am.km > 0.5 && am.km < 2);
+  assert.equal(am.from_addr, 'Centre Colis.mg'); assert.equal(am.to_addr, 'Analakely'); assert.ok(am.km > 0.5 && am.km < 2);
   assert.ok(db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND kind = 'axe'").get(hery).n >= 1, 'livreur prévenu');
 
   // Changer seulement l'après-midi : le matin et la soirée restent

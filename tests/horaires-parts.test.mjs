@@ -166,7 +166,7 @@ test('service client : le client écrit, l\'admin est notifié et répond', asyn
   assert.equal((await call('POST', `/api/admin/support/${th[0].user_id}`, { body: 'Oui, il arrive cet après-midi.' }, admin)).status, 201);
   const mine = (await call('GET', '/api/support', null, client)).data.messages;
   assert.equal(mine.length, 2); assert.equal(mine[1].from_centre, true);
-  const cn = (await call('GET', '/api/notifications?after=0', null, client)).data.notifications.find((x) => x.title === '💬 Service client Alefa');
+  const cn = (await call('GET', '/api/notifications?after=0', null, client)).data.notifications.find((x) => x.title === '💬 Service client Colis.mg');
   assert.deepEqual(cn.target, { type: 'support' });
   assert.equal((await call('GET', '/api/admin/support', null, client)).status, 403);
   // le livreur aussi

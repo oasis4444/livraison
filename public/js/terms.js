@@ -1,4 +1,4 @@
-// Conditions de livraison et tarifs d'Alefa : résumé (inscription), texte complet (profil, lien), nouvelle acceptation.
+// Conditions de livraison et tarifs de Colis.mg : résumé (inscription), texte complet (profil, lien), nouvelle acceptation.
 // Les montants viennent des réglages (Paramètres) : le texte reste juste quand les tarifs changent.
 import { state, api, esc, ar, modal, toast, toastErr } from './core.js';
 
@@ -13,7 +13,7 @@ export function summaryHtml(c) {
   const mg = state.lang === 'mg';
   const M = c.categories.find((x) => x.k === 'M'), L = c.categories.find((x) => x.k === 'L');
   const minFee = c.zones ? c.zones[0][2] : c.default_fee;
-  if (mg) return `<b>Alefa raha fintinina</b><ul class="small" style="margin:6px 0 0 18px;padding:0">
+  if (mg) return `<b>Colis.mg raha fintinina</b><ul class="small" style="margin:6px 0 0 18px;padding:0">
     <li><b>Maimaim-poana ny fakana</b> ny entana any amin'ny mpandefa ho an'ny entana kely sy salantsalany (S sy M).</li>
     <li><b>Manomboka amin'ny ${ar(minFee)} ny fanaterana</b> ao Antananarivo. Miankina amin'ny halaviran-dalana sy ny haben'ny entana ny vidiny.</li>
     <li><b>Entana lehibe :</b> fanampiny ${ar(M.fee)} (M) na ${ar(L.fee)} (L). Tsy entinay ny entana tsy zaka ny bisikileta na ny moto.</li>
@@ -22,7 +22,7 @@ export function summaryHtml(c) {
     <li>Ny mpandray no mandoa <b>ny vidin'ny entana sy ny saran-dalana</b> amin'ny livreur, vola an-tanana na Mobile Money.</li>
     <li>Angatahina ny <b>kaody PIN</b> rehefa atolotra ny entana. Azonao arahina mivantana ny fanaterana.</li>
     <li>Tsy azo alefa : vola, entana mampidi-doza na tsy ara-dalàna, biby velona.</li></ul>`;
-  return `<b>Alefa en bref</b><ul class="small" style="margin:6px 0 0 18px;padding:0">
+  return `<b>Colis.mg en bref</b><ul class="small" style="margin:6px 0 0 18px;padding:0">
     <li><b>Récupération gratuite</b> chez l'expéditeur pour les petits et moyens colis (S et M).</li>
     <li><b>Livraison à partir de ${ar(minFee)}</b> dans Antananarivo. Le prix dépend de la distance et de la taille du colis.</li>
     <li><b>Gros colis :</b> supplément de ${ar(M.fee)} (M) ou ${ar(L.fee)} (L). Nous ne transportons pas ce qui ne tient pas sur un vélo ou une moto.</li>
@@ -32,7 +32,7 @@ export function summaryHtml(c) {
     <li>Un <b>code PIN</b> est demandé à la remise du colis. Vous suivez la livraison en direct.</li>
     <li>Objets interdits : argent liquide, produits dangereux ou illégaux, animaux vivants.</li></ul>`;
 }
-export const acceptLabel = () => (state.lang === 'mg' ? 'Novakiako ary ekeko ny fepetra sy ny saran\'ny fanaterana Alefa.' : 'J\'ai lu et j\'accepte les conditions de livraison et les tarifs d\'Alefa.');
+export const acceptLabel = () => (state.lang === 'mg' ? 'Novakiako ary ekeko ny fepetra sy ny saran\'ny fanaterana Colis.mg.' : 'J\'ai lu et j\'accepte les conditions de livraison et les tarifs de Colis.mg.');
 
 // Texte complet (articles 1 à 7), toujours consultable.
 export function fullHtml(c) {
@@ -42,17 +42,17 @@ export function fullHtml(c) {
   return `<div class="stack small terms">
     <p class="muted">Version du ${esc(dateFr(c.version || ''))}</p>
     <h3>Article 1 — Objet et fonctionnement du service</h3>
-    <p>Alefa est un service de livraison de colis à vélo et à moto dans Antananarivo et ses environs. En créant un compte, le client (expéditeur ou destinataire) accepte les présentes conditions.</p>
-    <ol style="margin:0 0 0 18px;padding:0"><li>L'expéditeur crée l'envoi dans l'application et choisit la catégorie de taille du colis.</li><li>Un livreur Alefa récupère le colis chez l'expéditeur et le prend en photo.</li>
-      <li>Le colis passe par le centre Alefa (Ampandrana), sauf si la récupération et la livraison sont sur le même trajet.</li><li>Un livreur l'apporte au destinataire pendant le créneau annoncé.</li>
+    <p>Colis.mg est un service de livraison de colis à vélo et à moto dans Antananarivo et ses environs. En créant un compte, le client (expéditeur ou destinataire) accepte les présentes conditions.</p>
+    <ol style="margin:0 0 0 18px;padding:0"><li>L'expéditeur crée l'envoi dans l'application et choisit la catégorie de taille du colis.</li><li>Un livreur Colis.mg récupère le colis chez l'expéditeur et le prend en photo.</li>
+      <li>Le colis passe par le centre Colis.mg (Ampandrana), sauf si la récupération et la livraison sont sur le même trajet.</li><li>Un livreur l'apporte au destinataire pendant le créneau annoncé.</li>
       <li>Le destinataire paie le montant affiché et donne son code PIN. La livraison est alors confirmée.</li></ol>
     <p>Les délais affichés sont des estimations. Ils peuvent changer en cas de pluie forte, d'embouteillage ou d'événement imprévu. Le client est alors prévenu.</p>
     <h3>Article 2 — Tarifs selon la distance</h3>
     <p>La récupération chez l'expéditeur est gratuite pour les colis S et M. Les frais de livraison dépendent de la distance entre le lieu de récupération et le lieu de livraison :</p>
     ${zones.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zone</th><th>Distance</th><th>Frais (colis S)</th></tr></thead><tbody>
       ${zones.map(([n, km, fee, name], i) => `<tr><td>${name || (km == null ? 'Périphérie' : `Zone ${n}`)}</td><td>${km == null ? `plus de ${zones[i - 1][1]} km` : i ? `de ${zones[i - 1][1]} à ${km} km` : `jusqu'à ${km} km`}</td><td>${ar(fee)}${km == null ? ' ou sur devis' : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p>Frais de livraison : ${ar(c.default_fee)} (selon l'axe).</p>`}
-    ${c.far ? `<p><b>Périphérie :</b> une livraison à plus de ${c.far.periph_km} km du centre Alefa (Ambohidratrimo, Ivato, Talatamaty…) coûte au moins ${ar(c.far.periph_fee)} (ou le tarif de sa zone éloignée / très éloignée vue depuis le centre), quelle que soit la distance du trajet.</p>
-    <p><b>Récupération éloignée :</b> si le lieu de récupération est à plus de ${c.far.far1_km} km du centre Alefa, la récupération coûte ${ar(c.far.far1_fee)} ; à plus de ${c.far.far2_km} km, ${ar(c.far.far2_fee)}.</p>` : ''}
+    ${c.far ? `<p><b>Périphérie :</b> une livraison à plus de ${c.far.periph_km} km du centre Colis.mg (Ambohidratrimo, Ivato, Talatamaty…) coûte au moins ${ar(c.far.periph_fee)} (ou le tarif de sa zone éloignée / très éloignée vue depuis le centre), quelle que soit la distance du trajet.</p>
+    <p><b>Récupération éloignée :</b> si le lieu de récupération est à plus de ${c.far.far1_km} km du centre Colis.mg, la récupération coûte ${ar(c.far.far1_fee)} ; à plus de ${c.far.far2_km} km, ${ar(c.far.far2_fee)}.</p>` : ''}
     <p>La distance est calculée automatiquement par l'application. Le montant total est toujours affiché avant la validation de l'envoi.</p>
     <h3>Article 3 — Catégories de taille et de poids</h3>
     <p>Chaque colis est classé dans une catégorie. On retient la plus élevée des deux : celle du poids ou celle de la taille.</p>
@@ -72,25 +72,25 @@ export function fullHtml(c) {
     <p>Les options choisies apparaissent dans le détail du prix avant la validation.</p>
     <h3>Article 5 — Obligations de l'expéditeur et objets interdits</h3>
     <p>L'expéditeur s'engage à : déclarer honnêtement le contenu, la valeur et la catégorie de taille du colis ; emballer le colis correctement, surtout s'il est fragile ; être présent ou joignable à l'heure de récupération ; donner un numéro de téléphone valide pour le destinataire.</p>
-    <p>Sont interdits : l'argent liquide, les armes, les produits inflammables ou dangereux, les drogues et produits illégaux, les animaux vivants. Alefa peut refuser ou ouvrir en présence de l'expéditeur un colis douteux.</p>
-    <p>Alefa transporte des colis et des documents. Les repas, produits frais et objets qui ne tiennent pas sur un vélo ou une moto (meubles, matelas, gros électroménager…) ne sont pas acceptés.</p>
+    <p>Sont interdits : l'argent liquide, les armes, les produits inflammables ou dangereux, les drogues et produits illégaux, les animaux vivants. Colis.mg peut refuser ou ouvrir en présence de l'expéditeur un colis douteux.</p>
+    <p>Colis.mg transporte des colis et des documents. Les repas, produits frais et objets qui ne tiennent pas sur un vélo ou une moto (meubles, matelas, gros électroménager…) ne sont pas acceptés.</p>
     <p><b>Accès.</b> La récupération et la livraison se font en bord de route ou dans un bâtiment de premier plan, accessible directement depuis la rue. Le livreur ne va pas chercher ou livrer en deuxième plan (cour intérieure, ruelle, escaliers à travers un quartier) : l'expéditeur ou le destinataire vient au bord de la route. Indiquez un repère précis (portail, boutique, pharmacie…).</p>
     <h3>Article 6 — Paiement, refus, annulation et retour</h3>
-    <p><b>Paiement.</b> Le destinataire paie au livreur la valeur de la marchandise et les frais de livraison, en espèces, par MVola, Orange Money ou Airtel Money. Alefa reverse la valeur encaissée à l'expéditeur selon le calendrier convenu.</p>
+    <p><b>Paiement.</b> Le destinataire paie au livreur la valeur de la marchandise et les frais de livraison, en espèces, par MVola, Orange Money ou Airtel Money. Colis.mg reverse la valeur encaissée à l'expéditeur selon le calendrier convenu.</p>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Situation</th><th>Qui paie quoi</th></tr></thead><tbody>
       <tr><td>Annulation avant la récupération</td><td>Gratuite</td></tr>
       <tr><td>Le destinataire refuse le colis</td><td>Le destinataire paie les frais de livraison. Le colis revient à l'expéditeur.</td></tr>
       <tr><td>Destinataire injoignable après ${c.max_attempts} tentatives</td><td>Le colis revient à l'expéditeur, qui paie les frais de livraison.</td></tr>
       <tr><td>Annulation par l'expéditeur après la récupération</td><td>Le colis lui revient et il paie les frais de livraison.</td></tr>
       <tr><td>Retour à l'expéditeur</td><td>${o.return_percent} % des frais de livraison en plus.</td></tr>
-      <tr><td>Colis non récupéré au centre après ${c.centre_keep_days} jours</td><td>Alefa contacte l'expéditeur. Des frais de garde peuvent s'appliquer.</td></tr></tbody></table></div>
+      <tr><td>Colis non récupéré au centre après ${c.centre_keep_days} jours</td><td>Colis.mg contacte l'expéditeur. Des frais de garde peuvent s'appliquer.</td></tr></tbody></table></div>
     <h3>Article 7 — Suivi, code PIN, responsabilité et réclamations</h3>
     <p><b>Suivi.</b> L'expéditeur et le destinataire suivent le colis en direct sur la page « Suivre mon colis ». La position du livreur n'est visible que pendant la livraison.</p>
     <p><b>Code PIN.</b> Le destinataire donne son code PIN au livreur à la remise du colis. Sans ce code, la livraison n'est pas confirmée. Le client ne doit jamais communiquer ce code avant d'avoir reçu le colis.</p>
-    <p><b>Responsabilité.</b> En cas de perte ou de casse prouvée par la faute d'Alefa, le remboursement est limité à la valeur déclarée${c.liability_cap ? `, dans la limite de ${ar(c.liability_cap)}` : ''}. Alefa n'est pas responsable d'un dommage dû à un mauvais emballage ou à un contenu mal déclaré.</p>
-    <p><b>Réclamations.</b> Toute réclamation se fait dans les 48 heures après la livraison, avec le bouton « Réclamation » de l'application, en joignant une photo si possible. Alefa répond sous 72 heures.</p>
-    <p><b>Modification des conditions.</b> Alefa peut modifier ses tarifs et conditions. Le client est prévenu dans l'application et doit les accepter à nouveau pour continuer à envoyer des colis.</p>
-    <p><b>Contact.</b> Alefa — ${esc(c.centre_addr || 'Lot II V 89 Ampandrana, Antananarivo')}${c.support_phone ? ` — téléphone : <a href="tel:${esc(c.support_phone)}">${esc(c.support_phone)}</a>` : ''}.</p>
+    <p><b>Responsabilité.</b> En cas de perte ou de casse prouvée par la faute de Colis.mg, le remboursement est limité à la valeur déclarée${c.liability_cap ? `, dans la limite de ${ar(c.liability_cap)}` : ''}. Colis.mg n'est pas responsable d'un dommage dû à un mauvais emballage ou à un contenu mal déclaré.</p>
+    <p><b>Réclamations.</b> Toute réclamation se fait dans les 48 heures après la livraison, avec le bouton « Réclamation » de l'application, en joignant une photo si possible. Colis.mg répond sous 72 heures.</p>
+    <p><b>Modification des conditions.</b> Colis.mg peut modifier ses tarifs et conditions. Le client est prévenu dans l'application et doit les accepter à nouveau pour continuer à envoyer des colis.</p>
+    <p><b>Contact.</b> Colis.mg — ${esc(c.centre_addr || 'Lot II V 89 Ampandrana, Antananarivo')}${c.support_phone ? ` — téléphone : <a href="tel:${esc(c.support_phone)}">${esc(c.support_phone)}</a>` : ''}.</p>
     <hr><div>${summaryHtml({ ...c })}</div></div>`;
 }
 

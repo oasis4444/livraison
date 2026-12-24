@@ -17,7 +17,7 @@ export async function mount(el) {
   root.innerHTML = `<div class="mapapp">
     <div class="map" id="map"></div>
     <div class="topbar">
-      <button class="brand-pill" data-act="space" title="Espace client" style="border:0;cursor:pointer">← <img src="/icon.svg" alt=""><span>Alefa</span></button>
+      <button class="brand-pill" data-act="space" title="Espace client" style="border:0;cursor:pointer">← <img src="/icon.svg" alt=""><span>Colis.mg</span></button>
       <div class="grow"></div>
       <button class="icon-btn" data-act="support" title="Service client">💬</button>
       <button class="icon-btn" data-act="notifs" aria-label="${t('notifications')}">🔔<span class="badge-dot hidden" data-unread></span></button>
@@ -57,7 +57,7 @@ export async function mount(el) {
   const active = list.find((d) => ['open', 'assigned', 'picked_up'].includes(d.status))
     || list.find((d) => d.status === 'delivered' && !d.rating && Date.now() - d.delivered_at < 3 * 3600e3);
   if (active) track(active.id); else renderHome();
-  // Lien « Alefa » ouvert depuis le logiciel de vente : formulaire déjà rempli.
+  // Lien « Colis.mg » ouvert depuis le logiciel de vente : formulaire déjà rempli.
   const pending = sessionStorage.getItem('alefa_send');
   if (pending) { sessionStorage.removeItem('alefa_send'); tab = 'colis'; renderHome(); sendForm({ me: true, prefill: Object.fromEntries(new URLSearchParams(pending)), onDone: () => { colisSig = ''; renderHome(); } }); }
   nearbyTimer = every(5000, showNearby);
@@ -474,15 +474,15 @@ async function historyDetail(id) {
 function invoice(d) {
   const w = window.open('', '_blank');
   if (!w) return toast('Popup bloquée', 'err');
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>Facture Alefa #${d.id}</title>
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Facture Colis.mg #${d.id}</title>
   <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:30px auto;color:#0f2638;padding:0 16px}h1{color:#1a6fa3;margin:0}table{width:100%;border-collapse:collapse;margin-top:20px}td{padding:9px 0;border-bottom:1px solid #dfe8ee}td:last-child{text-align:right;font-weight:600}.tot td{font-size:1.2em;border:0}.m{color:#8399a8;font-size:.9em}</style>
-  <h1>Alefa</h1><div class="m">Livraison à vélo — Antananarivo</div>
+  <h1>Colis.mg</h1><div class="m">Livraison à vélo — Antananarivo</div>
   <h2 style="margin-top:28px">Reçu de livraison n° ${d.id}</h2><div class="m">Émis le ${new Date().toLocaleDateString('fr-FR')}</div>
   <table><tr><td>Client</td><td>${esc(d.client?.name || state.user.name)}</td></tr><tr><td>Livreur</td><td>${esc(d.courier?.name || '')}</td></tr>
   <tr><td>Départ</td><td>${esc(d.pickup_addr || '')}</td></tr><tr><td>Arrivée</td><td>${esc(d.drop_addr || '')}</td></tr>
   <tr><td>Date de livraison</td><td>${dt(d.delivered_at)}</td></tr><tr><td>Distance</td><td>${km(d.distance_km)}</td></tr><tr><td>Type</td><td>${esc(d.type)}</td></tr>
   ${d.discount ? `<tr><td>Remise (${esc(d.promo_code)})</td><td>−${ar(d.discount)}</td></tr>` : ''}<tr><td>Mode de paiement</td><td>${esc(t(d.payment_method))}</td></tr>
-  <tr class="tot"><td>Total payé</td><td>${ar(d.final_price)}</td></tr></table><p class="m" style="margin-top:30px">Merci d'avoir choisi Alefa.</p>`);
+  <tr class="tot"><td>Total payé</td><td>${ar(d.final_price)}</td></tr></table><p class="m" style="margin-top:30px">Merci d'avoir choisi Colis.mg.</p>`);
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 300);
 }

@@ -16,7 +16,7 @@ test('lieu du colis à chaque étape', () => {
   assert.equal(w({ status: 'assigned', courier_id: 5, stage: 'departed' }), 'pickup_coming');
   assert.equal(w({ status: 'picked_up', relay: 1, picked_at: T + 1 }), 'to_centre');
   const c = whereNow({ ...base, status: 'picked_up', relay: 1, picked_at: T + 1, centre_in_at: T + 2 });
-  assert.equal(c.code, 'at_centre'); assert.equal(c.since, T + 2); assert.match(c.label, /Au centre Alefa/); assert.match(c.label_mg, /centre Alefa/);
+  assert.equal(c.code, 'at_centre'); assert.equal(c.since, T + 2); assert.match(c.label, /Au centre Colis.mg/); assert.match(c.label_mg, /centre Colis.mg/);
   assert.equal(w({ status: 'picked_up', relay: 1, picked_at: T + 1, centre_in_at: T + 2, centre_out_at: T + 3 }), 'on_way');
   assert.equal(w({ status: 'picked_up', picked_at: T + 1, stage: 'nearby' }), 'nearby');
   assert.equal(w({ status: 'picked_up', picked_at: T + 1, courier_confirmed_at: T + 4 }), 'handed');

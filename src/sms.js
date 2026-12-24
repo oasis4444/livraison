@@ -15,7 +15,7 @@ export async function sendSms(env, { to, body, shipmentId = null }) {
     const r = await fetch(st.sms_gateway_url, {
       method: 'POST', signal: AbortSignal.timeout(8000),
       headers: { 'content-type': 'application/json', ...(st.sms_gateway_token ? { authorization: `Bearer ${st.sms_gateway_token}` } : {}) },
-      body: JSON.stringify({ to, phone: to, message: body, text: body, sender: st.sms_sender || 'Alefa' }),
+      body: JSON.stringify({ to, phone: to, message: body, text: body, sender: st.sms_sender || 'Colis.mg' }),
     });
     if (!r.ok) { status = 'failed'; error = `HTTP ${r.status} ${(await r.text().catch(() => '')).slice(0, 150)}`; }
   } catch (e) { status = 'failed'; error = String(e.message || e).slice(0, 200); }
@@ -31,17 +31,17 @@ export async function smsStep(env, s, kind) {
   const link = `${BASE(st)}/suivi/${s.track_token}`;
   const from = (s.sender_name || '').split(' ')[0];
   const txt = {
-    created: `Alefa : un colis de ${from} arrive pour vous. Suivez-le ici : ${link}`,
-    picked_up: `Alefa : votre colis de ${from} est récupéré. Suivi : ${link}`,
-    en_route: `Alefa : le livreur est en route vers vous. Code à lui donner et suivi : ${link}`,
-    delivered: `Alefa : colis livré. Merci ! ${link}`,
+    created: `Colis.mg : un colis de ${from} arrive pour vous. Suivez-le ici : ${link}`,
+    picked_up: `Colis.mg : votre colis de ${from} est récupéré. Suivi : ${link}`,
+    en_route: `Colis.mg : le livreur est en route vers vous. Code à lui donner et suivi : ${link}`,
+    delivered: `Colis.mg : colis livré. Merci ! ${link}`,
   }[kind];
   return txt ? sendSms(env, { to: s.recipient_phone, body: txt, shipmentId: s.id }) : false;
 }
 
 async function smsTest(ctx, env) {
   let to; try { to = normalizePhone(ctx.body.to); } catch { fail(400, 'invalid', 'Numéro invalide'); }
-  const ok = await sendSms(env, { to, body: 'Alefa : SMS de test, la passerelle fonctionne.' });
+  const ok = await sendSms(env, { to, body: 'Colis.mg : SMS de test, la passerelle fonctionne.' });
   const last = (await all(env, 'SELECT status, error FROM sms_log ORDER BY id DESC LIMIT 1'))[0];
   return json({ ok, status: last?.status, error: last?.error });
 }
