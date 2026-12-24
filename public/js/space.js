@@ -235,7 +235,9 @@ async function trackPage(id) {
     tl.innerHTML = items.map((x, i) => `<li class="${x.at ? 'done' : i === cur ? 'now' : ''}"><i>${x.at ? ic('check') : i + 1}</i><div><b>${esc(x.k === 'delivered' && /^Refus/.test(x.label) ? x.label : TL[x.k] || x.label)}</b><small>${x.at ? dt(x.at) : i === cur ? L2('Prochaine étape', 'Dingana manaraka') : ''}</small></div></li>`).join('');
     const eta = r?.eta && !r.confirmed ? Math.max(1, Math.round((r.eta - Date.now()) / 60e3)) : null;
     const live = main.querySelector('[data-live]');
-    live.innerHTML = `${r?.position ? `<div class="sp-eta">${vehIcon(r.vehicle)} <b>${esc(r.courier || '')}</b>${eta ? ` · ${L2('arrivée dans', 'tonga ao anatin\'ny')} ~${eta} min` : ''}</div>` : ''}
+    const stale = r?.position_at && Date.now() - r.position_at > 2 * 60e3;
+    const ago = (at) => { const m = Math.max(1, Math.round((Date.now() - at) / 60e3)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+    live.innerHTML = `${r?.position ? `<div class="sp-eta">${vehIcon(r.vehicle)} <b>${esc(r.courier || '')}</b>${eta && !stale ? ` · ${L2('arrivée dans', 'tonga ao anatin\'ny')} ~${eta} min` : ''}${stale ? `<div class="small" style="color:var(--orange,#c2410c)">${L2(`Dernière position connue il y a ${ago(r.position_at)} — le livreur a peut-être perdu le réseau`, `Toerana farany fantatra ${ago(r.position_at)} lasa izay — mety tsy misy réseau ny livreur`)}</div>` : ''}</div>` : ''}
       ${r?.on_delivery && !r.done_at && mine === 'recipient' ? `<div class="sp-livepin"><div><small>${L2('À payer au livreur', 'Aloa amin\'ny livreur')}</small><b>${ar(r.amount_to_pay)}</b></div>${r.pin ? `<div><small>${L2('Votre code PIN', 'Ny kaody PIN-nao')}</small><b class="pin">${esc(r.pin)}</b></div>` : ''}</div>
         ${r.courier_phone ? `<a class="sp-btn line block" href="tel:${esc(r.courier_phone)}">${L2('Appeler le livreur', 'Antsoy ny livreur')}</a>` : ''}
         ${r.can_confirm ? `<button class="sp-btn sun block" data-recv>${L2('J\'ai reçu mon colis', 'Voaraiko ny colis')}</button>` : ''}` : ''}`;
@@ -246,7 +248,7 @@ async function trackPage(id) {
     const P = r?.pickup || (s.sender.lat != null ? [s.sender.lat, s.sender.lng] : null), D = r?.drop || (s.recipient.lat != null ? [s.recipient.lat, s.recipient.lng] : null);
     if (P) { upsertMarker(map, mk, 'a', P, icons.a()); pts.push(P); }
     if (D) { upsertMarker(map, mk, 'b', D, icons.b()); pts.push(D); }
-    if (r?.position) { upsertMarker(map, mk, 'c', r.position, icons.bike('', r.courier || '', r.vehicle)); pts.push(r.position); } else if (mk.c) { mk.c.remove(); delete mk.c; }
+    if (r?.position) { upsertMarker(map, mk, 'c', r.position, icons.bike(stale ? 'stale' : '', r.courier || '', r.vehicle), { refreshIcon: true }); pts.push(r.position); } else if (mk.c) { mk.c.remove(); delete mk.c; }
     if (!fitted && pts.length) { fitted = true; pts.length === 1 ? map.setView(pts[0], 15) : map.fitBounds(pts, { padding: [50, 50], maxZoom: 15 }); }
     // Itinéraire par les rues : du livreur au destinataire pendant la livraison, sinon de la récupération à la livraison.
     const from = r?.position && r?.on_delivery ? r.position : P, veh = s.moto_only || ['L', 'XL'].includes(s.category) ? 'moto' : (r?.vehicle || 'velo');

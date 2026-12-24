@@ -142,6 +142,10 @@ async function trackPublic(ctx, env) {
   // La position du livreur n'est visible que pendant la livraison (en route vers le destinataire), jamais avant ni après.
   const delivering = s.status === 'picked_up' && (!s.relay || (s.leg === 'delivery' && !!s.centre_out_at));
   const live = delivering && s.clat != null && now() - (s.cseen || 0) < 10 * 60e3;
+  // Livreur sans réseau : on garde sa DERNIÈRE position connue (avec l'heure), au lieu de la cacher et de repartir du point
+  // de retrait. Seulement si elle date de la livraison en cours (pas d'une position d'avant la mission), 12 h au plus.
+  const startedAt = (s.relay ? s.centre_out_at : s.picked_at) || 0;
+  const lastKnown = delivering && s.clat != null && s.cseen && s.cseen >= startedAt - 5 * 60e3 && now() - s.cseen < 12 * 3600e3;
   let eta = null;
   if (live && s.drop_lat != null && (!s.relay || s.centre_out_at)) { // pas d'heure d'arrivée tant que le colis va au centre
     const km = (s.status === 'assigned' && s.pickup_lat != null ? haversineKm(s.clat, s.clng, s.pickup_lat, s.pickup_lng) + haversineKm(s.pickup_lat, s.pickup_lng, s.drop_lat, s.drop_lng)
@@ -168,7 +172,7 @@ async function trackPublic(ctx, env) {
     pickup: s.pickup_lat != null ? [s.pickup_lat, s.pickup_lng] : null, courier: confirmed && s.courier_name ? s.courier_name.split(' ')[0] : null, vehicle: confirmed && s.courier_name ? (s.vehicle || 'velo') : null,
     courier_phone: confirmed && onDelivery ? s.courier_phone : null, pin: onDelivery && !s.courier_confirmed_at ? s.pin : null, on_delivery: onDelivery, timeline,
     reschedule: opts.map((w) => ({ from: w.from, to: w.to, part: w.part })), category: s.category, fragile: !!s.fragile, express: !!s.express,
-    position: live ? [s.clat, s.clng] : null, position_at: live ? s.cseen : null, eta, departure_at: s.departure_at, done_at: s.done_at,
+    position: live || lastKnown ? [s.clat, s.clng] : null, position_at: live || lastKnown ? s.cseen : null, position_live: !!live, eta, departure_at: s.departure_at, done_at: s.done_at,
     can_confirm: s.status === 'picked_up' && (!s.relay || (s.leg === 'delivery' && !!s.centre_out_at)) && !s.recipient_confirmed_at, confirmed: !!s.recipient_confirmed_at,
     relay: !!s.relay, contents: s.description || null, size: s.dim_l ? `${s.dim_l}×${s.dim_w}×${s.dim_h} cm` : null,
     // Où est le colis, et qui l'a récupéré / qui le livre (prénoms seulement, après confirmation du livreur)

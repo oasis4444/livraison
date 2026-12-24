@@ -117,7 +117,7 @@ async function trackView(token) {
       ${r.reschedule?.length ? `<button class="btn block" data-resched style="margin-top:6px">🕘 ${mg ? 'Tsy eo aho / hanova ora' : 'Je ne suis pas disponible / changer l\'heure'}</button>` : ''}
       ${r.relay && ['to_centre', 'at_centre'].includes(r.step) ? `<div class="small muted">🏢 ${mg ? 'Mandalo ao amin\'ny centre Alefa ny colis-nao, avy eo livreur iray hafa no hitondra azy any aminao.' : 'Votre colis passe par le centre Alefa, puis un autre livreur vous l\'apporte.'}</div>` : ''}
       <div class="small muted">${r.courier ? `${core.vehIcon(r.vehicle)} ${esc(r.courier)}` : r.done_at ? '' : (mg ? 'Mbola miandry livreur' : 'Livreur bientôt attribué')}${eta ? ` · ${mg ? 'Tonga ao anatin\'ny' : 'Arrivée dans'} ~${eta} min` : ''}
-        ${r.position_at ? ` · ${mg ? 'toerana' : 'position'} ${mg ? 'tamin\'ny' : 'il y a'} ${ago(r.position_at)}${stale ? ` <span style="color:var(--orange)">(${mg ? 'mety tsy misy réseau ny livreur' : 'le livreur a peut-être perdu le réseau'})</span>` : ''}` : ''}</div>`;
+        ${r.position_at ? ` · ${mg ? 'toerana' : 'position'} ${mg ? 'tamin\'ny' : 'il y a'} ${ago(r.position_at)}${stale ? ` <span style="color:var(--orange)">(${mg ? 'toerana farany fantatra — mety tsy misy réseau ny livreur, hiseho ny lalany rehefa miverina ny réseau' : 'dernière position connue — le livreur a peut-être perdu le réseau, son trajet s\'affichera au retour du réseau'})</span>` : ''}` : ''}</div>`;
     const rs = app.querySelector('[data-resched]');
     if (rs) rs.onclick = () => {
       reschedOpen = true;
@@ -140,7 +140,7 @@ async function trackView(token) {
     const pts = [];
     if (r.pickup) { core.upsertMarker(map, mk, 'a', r.pickup, core.icons.a()); pts.push(r.pickup); }
     if (r.drop) { core.upsertMarker(map, mk, 'b', r.drop, core.icons.b()); pts.push(r.drop); }
-    if (r.position) { core.upsertMarker(map, mk, 'c', r.position, core.icons.bike('', r.courier || '', r.vehicle)); pts.push(r.position); }
+    if (r.position) { core.upsertMarker(map, mk, 'c', r.position, core.icons.bike(stale ? 'stale' : '', r.courier || '', r.vehicle), { refreshIcon: true }); pts.push(r.position); }
     else if (mk.c) { mk.c.remove(); delete mk.c; }
     if (!fitted && pts.length) { fitted = true; pts.length === 1 ? map.setView(pts[0], 15) : map.fitBounds(pts, { padding: [40, 40] }); }
     // Itinéraire par les rues : du livreur jusqu'à vous pendant la livraison, sinon récupération → livraison.
