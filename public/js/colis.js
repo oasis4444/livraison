@@ -43,6 +43,11 @@ const STEP = {
     accepted: 'Neken\'ny livreur', declined: 'Nolavin\'ny livreur iray', released: 'Nofoanana ny dia — natolotra livreur hafa', updated: 'Novain\'ny boutique',
     to_centre: 'Mankany amin\'ny centre (relais)', at_centre: 'Ao amin\'ny centre', centre_out: 'Nalaina tao amin\'ny centre' },
 };
+// Google Maps : itinéraire vers le point s'il est connu, sinon recherche par le texte de l'adresse et du repère.
+const mapsBtn = (p) => {
+  const dest = p.lat != null ? `${p.lat},${p.lng}` : encodeURIComponent(`${String(p.address || '').replace(/[()]/g, ' ')}, Antananarivo`);
+  return p.lat != null || p.address ? `<a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=two-wheeler">🧭 Google Maps</a>` : '';
+};
 export const stepLabel = (k) => (STEP[state.lang] || STEP.fr)[k] || STEP.fr[k] || k;
 export const STEPS_FLOW = ['scheduled', 'departed', 'at_pickup', 'picked_up', 'en_route', 'nearby', 'awaiting_recipient', 'delivered'];
 export const STEPS_RELAY = ['scheduled', 'departed', 'at_pickup', 'to_centre', 'at_centre', 'en_route', 'nearby', 'awaiting_recipient', 'delivered'];
@@ -337,9 +342,9 @@ export async function shipDetail(id, { role, onChange, courierMarker } = {}) {
     <div class="row between">${shipPill(s)}<span class="small muted">${dt(s.created_at)}${s.since && !['delivered', 'cancelled'].includes(s.status) ? ` · ${state.lang === 'mg' ? 'nanomboka' : 'depuis'} ${ago(s.since)}` : ''}</span></div>
     ${s.late ? `<div class="card small" style="background:#fde8e8;border:0;color:var(--red)">⏰ <b>${state.lang === 'mg' ? 'Tara' : 'En retard'}</b> : ${esc(s.late)}</div>` : ''}
     <div class="card"><div class="small muted">🟢 ${c('sender')}</div>${nm(s.sender)} <span class="small">${esc(s.sender.address)}</span>
-      <div class="row" style="margin-top:6px">${call(s.sender.phone)}${isCourier && s.sender.lat != null ? `<a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${s.sender.lat},${s.sender.lng}&travelmode=bicycling">🧭</a>` : ''}</div></div>
+      <div class="row" style="margin-top:6px">${call(s.sender.phone)}${isCourier || state.user?.role === 'admin' ? mapsBtn(s.sender) : ''}</div></div>
     <div class="card"><div class="small muted">🟠 ${c('recipient')}</div>${nm(s.recipient)} <span class="small">${esc(s.recipient.address)}</span>
-      <div class="row" style="margin-top:6px">${call(s.recipient.phone)}${isCourier && s.recipient.lat != null ? `<a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${s.recipient.lat},${s.recipient.lng}&travelmode=bicycling">🧭</a>` : ''}</div></div>
+      <div class="row" style="margin-top:6px">${call(s.recipient.phone)}${isCourier || state.user?.role === 'admin' ? mapsBtn(s.recipient) : ''}</div></div>
     ${sizeTxt(s) ? `<div class="small">📦 ${esc(sizeTxt(s))}</div>` : ''}
     ${s.relay ? `<div class="card small" style="background:var(--bg);border:0">🏢 <b>${state.lang === 'mg' ? 'Relais amin\'ny centre' : 'Relais par le centre'}</b><br>
       🟢 ${state.lang === 'mg' ? 'Maka' : 'Récupération'} : <b>${esc(s.pickup_courier?.name || '—')}</b> → 🏢 centre${s.centre_in_at ? ` <span class="muted">(${dt(s.centre_in_at)})</span>` : ''}<br>

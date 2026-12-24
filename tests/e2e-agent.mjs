@@ -20,7 +20,7 @@ const server = spawn('node', ['--no-warnings', 'tools/dev-server.mjs'], { env: {
 await new Promise((r) => setTimeout(r, 1200));
 const sql = execFileSync('node', ['tools/create-admin.mjs', '0340000000', 'Admin Alefa', 'admin12345']).toString();
 const { DatabaseSync } = await import('node:sqlite');
-new DatabaseSync(DB).exec(sql + "\nUPDATE settings SET value = '0' WHERE key IN ('direct_km', 'zones_enabled');\nUPDATE settings SET value = '1' WHERE key = 'agent_mode';"); // répartition par l'admin (réglage par défaut), tarif normal
+new DatabaseSync(DB).exec(sql + "\nUPDATE settings SET value = '0' WHERE key IN ('direct_km', 'zones_enabled');\nUPDATE settings SET value = '1' WHERE key = 'agent_mode';\nUPDATE settings SET value = 'axe' WHERE key = 'price_mode';\nUPDATE settings SET value = 'Ampandrana, en face Ambassade de Libye' || char(10) || 'Itaosy Andranonahoatra, Shop Liantsoa' WHERE key = 'landmarks';"); // répartition par l'admin (réglage par défaut), tarif normal
 
 const LEAFLET_STUB = `
 (() => {
@@ -102,14 +102,17 @@ try {
     await client.click('[data-next]'); await client.waitForSelector('.wz-toggle:has([data-k=self])');
     await client.click('.wz-toggle:has([data-k=self])');
     if ((await client.inputValue('[data-k=rname]')) !== 'Rova Rakoto') throw new Error('destinataire = moi');
-    await client.fill('[data-a=drop]', 'Ivandry'); await client.waitForSelector('[data-s=drop] button'); await client.click('[data-s=drop] button >> nth=0');
-    await client.fill('[data-k=dnote]', 'Portail vert');
+    await client.fill('[data-a=drop]', 'Itaosy Andranonahoatra'); await client.waitForSelector('[data-s=drop] button'); await client.click('[data-s=drop] button >> nth=-1');
+    await client.fill('[data-k=dnote]', 'à côté de Shop Liantsoa, portail vert');
     await client.screenshot({ path: 'tests/screens/62-achat-3-destinataire.png', fullPage: true });
     await client.click('[data-next]'); await client.waitForSelector('[data-k=desc]');
     if (await client.locator('.wz-body >> text=/\\d[\\d ]* Ar/').count()) throw new Error('pas de montant à l\'étape colis');
-    await client.fill('[data-k=desc]', 'Chaussures et sac'); await client.click('[data-cat=M]'); await client.click('[data-when=pm]'); await client.fill('[data-k=whenTxt]', 'après 14 h');
+    await client.fill('[data-k=desc]', 'Chaussures et sac'); await client.click('[data-cat=S]');
+    await client.click('.wz-dims summary'); await client.fill('[data-k=dl]', '50'); await client.fill('[data-k=dw]', '40'); await client.fill('[data-k=dh]', '30'); await client.fill('[data-k=kg]', '2');
+    await client.waitForSelector('.wz-volinfo >> text=12 kg'); await client.waitForSelector('[data-cat=L].on'); await client.click('[data-when=pm]'); await client.fill('[data-k=whenTxt]', 'après 14 h');
     await client.screenshot({ path: 'tests/screens/63-achat-4-colis.png', fullPage: true });
     await client.click('[data-ok]'); await client.waitForSelector('.wz-wait');
+    await client.waitForSelector('.wz-est >> text=À partir de');
     await client.waitForSelector('.wz-msg >> text=Nouvelle demande');
     await client.fill('[data-chatin]', 'Bonjour, je peux payer le magasin par MVola si besoin'); await client.click('.wz-chat-f button');
     await client.waitForSelector('.wz-msg.me >> text=MVola');

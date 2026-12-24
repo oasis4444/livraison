@@ -6,7 +6,7 @@ import { speedKmh, vehicleOf, VEHICLES,
 } from './lib.js';
 import { registerTsenaRoutes, syncTsena } from './tsena.js';
 import { registerTripRoutes, rateLimit, purgeLogs, nearest, simplify } from './trips.js';
-import { validHHMM } from './rules.js';
+import { validHHMM, PERIPH_PLACES } from './rules.js';
 import { registerSupportRoutes } from './support.js';
 import { registerSmsRoutes } from './sms.js';
 import { registerTalkRoutes } from './talk.js';
@@ -68,7 +68,7 @@ async function authenticate(req, env) {
   return row;
 }
 
-const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, email: u.email || null, has_password: !!u.pass_hash, google: !!u.google_sub, role: u.role, status: u.status, lang: u.lang, is_business: !!u.is_business, company: u.company,
+const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, email: u.email || null, has_password: !!u.pass_hash, google: !!u.google_sub, facebook: !!u.facebook_id, role: u.role, status: u.status, lang: u.lang, is_business: !!u.is_business, company: u.company,
   ...(u.role === 'admin' ? { staff: u.perms || 'admin', perms: staffPerms(u) } : {}) });
 
 // ---------------------------------------------------------------- équipe de l'administration : rôles
@@ -178,24 +178,52 @@ async function googleAuth(ctx, env) {
   const b = ctx.body, st = await settings(env);
   if (!st.google_client_id) fail(503, 'google_off', 'La connexion avec Google n\'est pas encore activée');
   const g = await verifyGoogle(env, str(b.credential, { min: 20, max: 5000, name: 'Jeton Google' }), st.google_client_id);
-  await ensureGoogleColumn(env); await ensureEmailColumn(env);
-  let user = await one(env, 'SELECT * FROM users WHERE google_sub = ?', g.sub);
+  await ensureGoogleColumn(env);
+  return socialLogin(ctx, env, st, { col: 'google_sub', id: g.sub, name: g.name, email: g.email, via: 'google' });
+}
+// Facebook : le site reçoit un jeton d'accès (SDK Facebook) ; on vérifie auprès de Facebook qu'il a été émis
+// pour NOTRE application (debug_token avec la clé secrète), puis on lit le nom et l'e-mail.
+let fbCol = false;
+async function ensureFacebookColumn(env) {
+  if (fbCol) return;
+  try { await run(env, 'ALTER TABLE users ADD COLUMN facebook_id TEXT'); } catch (e) { if (!/duplicate column/i.test(String(e?.message || e))) throw e; }
+  await run(env, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_facebook ON users(facebook_id)');
+  fbCol = true;
+}
+async function facebookAuth(ctx, env) {
+  const b = ctx.body, st = await settings(env);
+  if (!st.facebook_app_id || !st.facebook_app_secret) fail(503, 'facebook_off', 'La connexion avec Facebook n\'est pas encore activée');
+  const token = str(b.access_token, { min: 20, max: 5000, name: 'Jeton Facebook' });
+  const G = 'https://graph.facebook.com/v19.0';
+  const dbg = await fetch(`${G}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(`${st.facebook_app_id}|${st.facebook_app_secret}`)}`).then((r) => r.json()).catch(() => null);
+  const d = dbg?.data;
+  if (!d?.is_valid || String(d.app_id) !== String(st.facebook_app_id) || !d.user_id || (d.expires_at && d.expires_at * 1000 < now())) fail(401, 'facebook_invalid', 'Connexion Facebook refusée, réessayez');
+  const me = await fetch(`${G}/me?fields=id,name,email&access_token=${encodeURIComponent(token)}`).then((r) => r.json()).catch(() => ({}));
+  if (me.id && String(me.id) !== String(d.user_id)) fail(401, 'facebook_invalid', 'Connexion Facebook refusée, réessayez');
+  await ensureFacebookColumn(env);
+  return socialLogin(ctx, env, st, { col: 'facebook_id', id: String(d.user_id), name: me.name, email: me.email, via: 'facebook' });
+}
+// Compte lié à Google ou Facebook : connexion directe ; sinon téléphone (et conditions) demandés, puis compte client
+// créé sans mot de passe (ajout possible dans le profil). Un numéro déjà inscrit ne peut pas être repris.
+async function socialLogin(ctx, env, st, { col, id, name: pname, email, via }) {
+  const b = ctx.body;
+  await ensureEmailColumn(env);
+  let user = await one(env, `SELECT * FROM users WHERE ${col} = ?`, id);
   if (!user) {
-    // Première fois : il faut le numéro de téléphone (et l'acceptation des conditions) avant de créer le compte.
-    if (!b.phone) return json({ need_phone: true, name: g.name || '', email: g.email || '' });
+    if (!b.phone) return json({ need_phone: true, name: pname || '', email: email || '' });
     const phone = normalizePhone(b.phone);
     if (await one(env, 'SELECT id FROM users WHERE phone = ?', phone)) fail(409, 'phone_taken', 'Ce numéro a déjà un compte : connectez-vous avec le numéro et le mot de passe');
     if (![true, 1, '1', 'true'].includes(b.accept_terms)) fail(400, 'terms_required', 'Cochez « J\'ai lu et j\'accepte les conditions de livraison et les tarifs »');
-    const name = str(b.name || g.name || '', { min: 2, max: 80, name: 'Nom' });
+    const name = str(b.name || pname || '', { min: 2, max: 80, name: 'Nom' });
     const res = await run(env, `INSERT INTO users (phone, name, role, pass_hash, pass_salt, status, lang, created_at) VALUES (?,?,?,?,?,?,?,?)`,
       phone, name, 'client', '', randomHex(16), 'active', b.lang === 'mg' ? 'mg' : 'fr', now());
-    await run(env, 'UPDATE users SET google_sub = ?, email = ?, terms_version = ?, terms_at = ? WHERE id = ?', g.sub, String(g.email || '').toLowerCase() || null, st.terms_version || null, now(), res.meta.last_row_id);
+    await run(env, `UPDATE users SET ${col} = ?, email = ?, terms_version = ?, terms_at = ? WHERE id = ?`, id, String(email || '').toLowerCase() || null, st.terms_version || null, now(), res.meta.last_row_id);
     user = await one(env, 'SELECT * FROM users WHERE id = ?', res.meta.last_row_id);
-    ctx.user = user; await audit(env, ctx, 'register', { role: 'client', via: 'google', terms: st.terms_version || null });
+    ctx.user = user; await audit(env, ctx, 'register', { role: 'client', via, terms: st.terms_version || null });
     return json({ token: await createSession(env, user), user: publicUser(user) }, 201);
   }
   if (user.status === 'suspended') fail(403, 'suspended', 'Compte suspendu. Contactez le support.');
-  ctx.user = user; await audit(env, ctx, 'login', { via: 'google' });
+  ctx.user = user; await audit(env, ctx, 'login', { via });
   return json({ token: await createSession(env, user), user: publicUser(user) });
 }
 
@@ -205,7 +233,7 @@ async function login(ctx, env) {
   const user = await one(env, 'SELECT * FROM users WHERE phone = ?', phone);
   if (!user) fail(401, 'bad_credentials', 'Numéro ou mot de passe incorrect');
   if (user.locked_until && user.locked_until > now()) fail(429, 'locked', 'Trop de tentatives. Réessayez dans 15 minutes.');
-  if (!user.pass_hash) fail(401, 'google_only', 'Ce compte se connecte avec Google (bouton « Continuer avec Google »). Vous pouvez ajouter un mot de passe dans votre profil.');
+  if (!user.pass_hash) fail(401, 'google_only', 'Ce compte se connecte avec Google ou Facebook (bouton « Continuer avec … »). Vous pouvez ajouter un mot de passe dans votre profil.');
   const hash = await hashPassword(password, user.pass_salt, iterations(env));
   if (!safeEqual(hash, user.pass_hash)) {
     const n = user.failed_logins + 1;
@@ -288,7 +316,7 @@ async function publicConfig(ctx, env) {
   const s = await settings(env);
   const zones = await all(env, 'SELECT id, name, center_lat, center_lng, radius_km FROM zones WHERE active = 1');
   return json({
-    platform_name: s.platform_name, google_client_id: s.google_client_id || null, support_phone: s.support_phone || '038 51 201 42', min_price: Number(s.min_price),
+    platform_name: s.platform_name, google_client_id: s.google_client_id || null, facebook_app_id: s.facebook_app_id && s.facebook_app_secret ? s.facebook_app_id : null, support_phone: s.support_phone || '038 51 201 42', min_price: Number(s.min_price),
     commission_mode: s.commission_mode, payment_numbers: { mvola: s.mvola_number, orange_money: s.orange_money_number, airtel_money: s.airtel_money_number },
     zones,
   });
@@ -1106,12 +1134,13 @@ async function adminPayment(ctx, env) {
 
 // Réglages « périphérie / récupération éloignée » (migration 0022) créés au besoin, pour pouvoir les modifier dans l'admin.
 async function ensureFarSettings(env) {
-  await run(env, "INSERT OR IGNORE INTO settings (key, value) VALUES ('periph_km', '8'), ('pickup_far1_km', '8'), ('pickup_far1_fee', '1000'), ('pickup_far2_km', '12'), ('pickup_far2_fee', '2000'), ('zone4_km', '15'), ('zone5_km', '25'), ('zone5_fee', '8000'), ('zone6_fee', '10000'), ('google_client_id', '')");
+  await run(env, "INSERT OR IGNORE INTO settings (key, value) VALUES ('periph_km', '8'), ('pickup_far1_km', '8'), ('pickup_far1_fee', '1000'), ('pickup_far2_km', '12'), ('pickup_far2_fee', '2000'), ('zone4_km', '15'), ('zone5_km', '25'), ('zone5_fee', '8000'), ('zone6_fee', '10000'), ('google_client_id', ''), ('price_mode', 'distance'), ('axe_city_fee', '2000'), ('axe_periph_fee', '5000'), ('periph_places', ''), ('landmarks', ''), ('vol_kg_m3', '200'), ('cat_s_m3', '0.015'), ('cat_m_m3', '0.05'), ('cat_l_m3', '0.15'), ('facebook_app_id', ''), ('facebook_app_secret', '')");
 }
 async function adminSettingsGet(ctx, env) {
   await ensureFarSettings(env);
   const st = Object.fromEntries(Object.entries(await settings(env)).filter(([k]) => !k.startsWith('tsena_'))); // jetons Tsena jamais renvoyés
-  return json({ settings: st, zones: await all(env, 'SELECT * FROM zones ORDER BY id'), promos: await all(env, 'SELECT * FROM promos ORDER BY code') });
+  if (st.facebook_app_secret) st.facebook_app_secret = '••••' + st.facebook_app_secret.slice(-4); // clé secrète jamais renvoyée en entier
+  return json({ settings: st, periph_default: PERIPH_PLACES, zones: await all(env, 'SELECT * FROM zones ORDER BY id'), promos: await all(env, 'SELECT * FROM promos ORDER BY code') });
 }
 
 const NUMERIC = ['commission_percent', 'subscription_monthly', 'base_fare', 'per_km', 'min_price', 'road_factor', 'request_radius_km', 'request_ttl_min',
@@ -1120,14 +1149,18 @@ const NUMERIC = ['commission_percent', 'subscription_monthly', 'base_fare', 'per
   'cat_s_kg', 'cat_s_cm', 'cat_s_fee', 'cat_m_kg', 'cat_m_cm', 'cat_m_fee', 'cat_l_kg', 'cat_l_cm', 'cat_l_fee', 'pickup_fee_large', 'opt_fragile', 'opt_express', 'opt_wait',
   'return_fee_percent', 'direct_km', 'direct_fee', 'late_hours', 'hold_hours', 'cash_alert_hours', 'cash_cap', 'cash_cap_hours', 'zone1_km', 'zone1_fee', 'zone2_km', 'zone2_fee', 'zone3_km', 'zone3_fee', 'zone4_fee',
   'multi_discount', 'big_value', 'big_value_pct', 'xl_min_fee', 'max_attempts', 'centre_keep_days',
-  'periph_km', 'pickup_far1_km', 'pickup_far1_fee', 'pickup_far2_km', 'pickup_far2_fee', 'zone4_km', 'zone5_km', 'zone5_fee', 'zone6_fee'];
+  'periph_km', 'pickup_far1_km', 'pickup_far1_fee', 'pickup_far2_km', 'pickup_far2_fee', 'zone4_km', 'zone5_km', 'zone5_fee', 'zone6_fee',
+  'axe_city_fee', 'axe_periph_fee', 'vol_kg_m3', 'cat_s_m3', 'cat_m_m3', 'cat_l_m3'];
 async function adminSettingsPut(ctx, env) {
   await ensureFarSettings(env);
   const cur = await settings(env);
   const stmts = [];
   for (const [k, v] of Object.entries(ctx.body.settings || {})) {
     if (!(k in cur) || k.startsWith('tsena_')) continue;
-    let val = String(v ?? '').trim().slice(0, 200);
+    let val = String(v ?? '').trim().slice(0, ['periph_places', 'landmarks'].includes(k) ? 4000 : 200);
+    if (k === 'facebook_app_secret' && val.startsWith('••••')) continue; // clé secrète masquée : inchangée
+    if (k === 'facebook_app_id' && val && !/^\d{8,20}$/.test(val)) fail(400, 'invalid', 'Identifiant d\'application Facebook invalide (chiffres)');
+    if (k === 'facebook_app_secret' && val && !/^[a-f0-9]{32}$/i.test(val)) fail(400, 'invalid', 'Clé secrète Facebook invalide (32 caractères)');
     if (NUMERIC.includes(k)) { const n = Number(val); if (!Number.isFinite(n) || n < 0) fail(400, 'invalid', `Valeur invalide pour ${k}`); val = String(n); }
     if (k === 'commission_mode' && !['percent', 'subscription'].includes(val)) fail(400, 'invalid', 'Mode de commission invalide');
     if (k === 'courier_can_edit_fee') val = val === '1' || val === 'true' ? '1' : '0';
@@ -1138,6 +1171,7 @@ async function adminSettingsPut(ctx, env) {
     if (k === 'return_fee_percent' && Number(val) > 100) fail(400, 'invalid', 'Pourcentage maximum 100');
     if (k === 'dispatch_mode' && !['admin', 'auto'].includes(val)) fail(400, 'invalid', 'Mode de répartition invalide');
     if (k === 'google_client_id' && val && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(val)) fail(400, 'invalid', 'Identifiant Google invalide (…apps.googleusercontent.com)');
+    if (k === 'price_mode' && !['axe', 'distance'].includes(val)) fail(400, 'invalid', 'Mode de prix invalide');
     if (['am_start', 'am_end', 'pm_start', 'pm_end'].includes(k) && !validHHMM(val)) fail(400, 'invalid', `Heure invalide pour ${k} (format 08:00)`);
     stmts.push(q(env, 'UPDATE settings SET value = ? WHERE key = ?', val, k));
     // Nouvelle adresse du centre : sa position GPS sera recherchée de nouveau (relais).
@@ -1609,6 +1643,7 @@ route('GET', '/api/config', null, publicConfig);
 route('POST', '/api/auth/register', null, register);
 route('POST', '/api/auth/login', null, login);
 route('POST', '/api/auth/google', null, googleAuth);
+route('POST', '/api/auth/facebook', null, facebookAuth);
 route('POST', '/api/auth/logout', ANY, logout);
 route('GET', '/api/me', ANY, me);
 route('POST', '/api/terms/accept', ['client'], acceptTerms);

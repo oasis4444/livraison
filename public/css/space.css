@@ -412,3 +412,13 @@ i.g { background: var(--hg2); } i.o { background: #f08a24; } i.c { background: v
 .wz-chat { display: flex; flex-direction: column; width: 100%; }
 .wz-chat-f input { min-width: 0; width: 100%; }
 .wz-chat-f button { flex: none; }
+/* Mesures, volume et poids volumétrique ; repères proches */
+.wz-dims { border: 1px solid var(--hl); border-radius: 14px; padding: 10px 14px; background: var(--hp); }
+.wz-dims summary { cursor: pointer; font-weight: 700; color: var(--hf); font-size: .9rem; }
+.wz-dims[open] summary { margin-bottom: 10px; }
+.wz-row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.wz-volinfo { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; font-size: .85rem; color: var(--hk2); }
+.wz-volinfo b { color: var(--hk); }
+.wz-volinfo .wz-taxed { padding: 3px 10px; border-radius: 999px; background: #e8f3fb; color: var(--hf); }
+[data-nearbox] .wz-chips button small { color: var(--hk2); font-weight: 500; margin-left: 4px; }
+@media (max-width: 640px) { .wz-row4 { grid-template-columns: repeat(2, 1fr); } }

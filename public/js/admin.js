@@ -251,7 +251,8 @@ const VIEWS = {
         <div class="ag-who"><div><small>Client (a commandé)</small><b>${esc(x.client || x.sender || '')}</b></div>${phoneBig(x.client_phone || x.sender_phone)}</div>
         ${x.client_phone && x.sender_phone && x.client_phone !== x.sender_phone ? `<div class="ag-who"><div><small>${x.kind === 'achat' ? 'Magasin (récupération)' : 'Contact à la récupération'}</small><b>${esc(x.sender || '')}</b></div>${phoneBig(x.sender_phone)}</div>` : ''}
         <div class="ag-who"><div><small>Destinataire</small><b>${esc(x.recipient || '')}</b></div>${phoneBig(x.recipient_phone)}</div>
-        <div class="small">🟢 ${esc(x.pickup_addr)}<br>🟠 ${esc(x.drop_addr)}${x.distance_km != null ? ` <span class="muted">· ${String(x.distance_km).replace('.', ',')} km</span>` : ''}</div>
+        <div class="small">🟢 ${esc(x.pickup_addr)}<br>🟠 ${esc(x.drop_addr)}${x.distance_km != null ? ` <span class="muted">· ${String(x.distance_km).replace('.', ',')} km</span>` : ''}
+          · <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${x.pickup ? x.pickup.join(',') : encodeURIComponent(x.pickup_addr + ', Antananarivo')}&destination=${x.drop ? x.drop.join(',') : encodeURIComponent(String(x.drop_addr).replace(/[()]/g, ' ') + ', Antananarivo')}&travelmode=two-wheeler">🧭 trajet sur Google Maps</a></div>
         ${x.description ? `<div class="small muted">${esc(x.description)}</div>` : ''}
         <div class="row between wrap" style="gap:8px"><span class="small">${x.agent ? 'Estimation' : 'À valider'} : <b>${ar(x.fee)}</b>${x.value ? ` · à encaisser ${ar(x.value)}` : ''}${x.agent ? '' : ` · <span style="color:var(--orange)">${esc(x.review)}</span>`}</span>
           <span class="row" style="gap:6px"><button class="btn sm" data-ag-chat="${x.sender_id}" data-n="${esc(x.client || x.sender || '')}" data-p="${esc(x.client_phone || x.sender_phone || '')}">💬 Discuter${x.unread ? ` <span class="cnt">${x.unread}</span>` : ''}</button><button class="btn sm primary" data-ag-open="${x.id}">✅ Confirmer prix et horaire</button></span></div></div>`;
@@ -688,6 +689,13 @@ const VIEWS = {
             <li>« Origines JavaScript autorisées » : <code>${esc(location.origin)}</code></li>
             <li>Copiez l'« ID client » ici et enregistrez. Le bouton « Continuer avec Google » apparaît alors sur la page de connexion.</li></ol></details>
           <span class="tiny muted">Vide = bouton Google caché. Les clients inscrits avec Google donnent ensuite leur téléphone, sans mot de passe (ils peuvent en ajouter un dans leur profil).</span></div>
+        <div class="panel stack"><h3>Connexion avec Facebook</h3>
+          <div class="row">${f('facebook_app_id', 'ID de l\'application Facebook', '', 'text')}${f('facebook_app_secret', 'Clé secrète de l\'application', 'Jamais affichée en entier', 'text')}</div>
+          <details class="small"><summary>Comment l'obtenir (gratuit)</summary><ol style="margin:6px 0 0 18px;padding:0">
+            <li>Ouvrez <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com → Mes apps</a> avec le compte Facebook de la page Colis.mg → « Créer une app » → cas d'usage « S'authentifier et demander des données avec Facebook Login ».</li>
+            <li>Dans « Facebook Login → Paramètres » : « Domaines autorisés pour le SDK JavaScript » et « URI de redirection OAuth valides » : <code>${esc(location.origin)}</code></li>
+            <li>« Paramètres de l'app → Général » : ajoutez l'adresse des conditions <code>${esc(location.origin)}/#conditions</code> comme politique de confidentialité, puis passez l'app en mode « Live ».</li>
+            <li>Copiez ici l'« ID de l'app » et la « Clé secrète », puis enregistrez : le bouton « Continuer avec Facebook » apparaît sur la page de connexion.</li></ol></details></div>
         <div class="panel stack"><h3>Commission</h3>
           <label class="field"><span>Modèle</span><select class="input" data-s="commission_mode"><option value="percent" ${s.commission_mode === 'percent' ? 'selected' : ''}>Pourcentage par livraison</option><option value="subscription" ${s.commission_mode === 'subscription' ? 'selected' : ''}>Abonnement mensuel</option></select></label>
           ${f('commission_percent', 'Commission (%)', 'Prélevée sur chaque livraison terminée')}${f('subscription_monthly', 'Abonnement mensuel (Ar)')}${f('max_courier_debt', 'Dette maximale d\'un livreur (Ar)', 'Au-delà, il ne peut plus faire d\'offre')}</div>
@@ -707,6 +715,11 @@ const VIEWS = {
           <p class="tiny muted">Récupéré le matin → livré l'après-midi ; récupéré l'après-midi → livré le lendemain matin au plus tard. Le client peut demander un créneau plus tard.</p>
           <div class="row">${f('am_start', 'Matin : début', '', 'text')}${f('am_end', 'Matin : fin', '', 'text')}</div>
           <div class="row">${f('pm_start', 'Après-midi : début', '', 'text')}${f('pm_end', 'Après-midi : fin', '', 'text')}</div></div>
+        <div class="panel stack"><h3>Prix par secteur (centre-ville / périphérie)</h3>
+          <label class="field"><span>Mode de prix</span><select class="input" data-s="price_mode"><option value="axe" ${s.price_mode === 'axe' ? 'selected' : ''}>Par secteur : centre-ville ou périphérie, « à partir de » (l'agent ajuste)</option><option value="distance" ${s.price_mode !== 'axe' ? 'selected' : ''}>Par distance (zones en km ci-dessous)</option></select></label>
+          <div class="row">${f('axe_city_fee', 'Centre-ville : à partir de (Ar)')}${f('axe_periph_fee', 'Périphérie : à partir de (Ar)')}</div>
+          <label class="field"><span>Quartiers de périphérie (séparés par des virgules)</span><textarea class="input" rows="4" data-s="periph_places" placeholder="${esc(r.periph_default || '')}">${esc(s.periph_places || '')}</textarea><span class="tiny muted">Vide = liste par défaut. Une livraison dont l'adresse ou le repère cite un de ces quartiers, ou située à plus de « Livraison loin du centre » km du centre, est en périphérie.</span></label>
+          <label class="field"><span>Repères connus proposés aux clients (un par ligne)</span><textarea class="input" rows="5" data-s="landmarks" placeholder="Ampandrana, en face Ambassade de Libye&#10;Itaosy Andranonahoatra, Shop Liantsoa&#10;Analakely, Hôtel de Ville">${esc(s.landmarks || '')}</textarea><span class="tiny muted">Grandes sociétés, magasins, ambassades… proposés quand le client écrit son repère.</span></label></div>
         <div class="panel stack"><h3>Tarifs selon la distance</h3>
           <p class="tiny muted">Distance route ≈ vol d'oiseau × coefficient route, entre la récupération et la livraison. Les suppléments (catégorie, options) s'ajoutent.</p>
           <label class="field"><span>Calcul des frais</span><select class="input" data-s="zones_enabled"><option value="1" ${s.zones_enabled === '1' ? 'selected' : ''}>Par zone de distance</option><option value="0" ${s.zones_enabled !== '1' ? 'selected' : ''}>Par axe (frais de l'axe ou par défaut)</option></select></label>
@@ -728,7 +741,8 @@ const VIEWS = {
           <button class="btn sm" data-act="showterms">Voir le texte affiché aux clients</button></div>
         <div class="panel stack"><h3>Conditions de transport</h3>
           <p class="tiny muted">Catégorie retenue : la plus élevée entre celle choisie par le client, le poids et la plus grande dimension. Le livreur peut la corriger à la récupération (l'expéditeur est prévenu du nouveau prix).</p>
-          ${['s', 'm', 'l'].map((k) => `<div class="row">${f(`cat_${k}_kg`, `${k.toUpperCase()} : jusqu'à (kg)`)}${f(`cat_${k}_cm`, 'jusqu\'à (cm)')}${f(`cat_${k}_fee`, 'supplément (Ar)')}</div>${f(`cat_${k}_ex`, `Exemples ${k.toUpperCase()}`, '', 'text')}`).join('')}
+          ${f('vol_kg_m3', 'Poids volumétrique (kg par m³)', '200 = L × l × h (cm) ÷ 5 000. On retient le plus grand du poids réel et du poids volumétrique.')}
+          ${['s', 'm', 'l'].map((k) => `<div class="row">${f(`cat_${k}_kg`, `${k.toUpperCase()} : jusqu'à (kg)`)}${f(`cat_${k}_m3`, 'jusqu\'à (m³)')}${f(`cat_${k}_cm`, 'côté max (cm)')}${f(`cat_${k}_fee`, 'supplément (Ar)')}</div>${f(`cat_${k}_ex`, `Exemples ${k.toUpperCase()}`, '', 'text')}`).join('')}
           <label class="field"><span>Au-delà de L (plus de ${esc(s.cat_l_kg)} kg ou ${esc(s.cat_l_cm)} cm)</span><select class="input" data-s="xl_enabled"><option value="0" ${s.xl_enabled !== '1' ? 'selected' : ''}>Refusé : vélo et moto seulement</option><option value="1" ${s.xl_enabled === '1' ? 'selected' : ''}>Accepté sur devis (XL)</option></select></label>
           ${s.xl_enabled === '1' ? f('cat_xl_ex', 'XL : exemples', 'Sur devis (validation de l\'admin)', 'text') : ''}
           <div class="row">${f('bike_max_kg', 'Poids max vélo (kg)')}${f('moto_max_kg', 'Poids max moto (kg)', 'Au-delà : devis')}</div>

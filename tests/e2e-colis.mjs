@@ -60,6 +60,7 @@ async function sendNew(p, o = {}) {
   await p.click('[data-next]'); await p.waitForSelector('[data-k=rname]');
   await p.fill('[data-k=rname]', o.rname || 'Koto'); await p.fill('[data-k=rphone]', o.rphone || '034 77 777 77');
   if (o.drop !== false) { await p.fill('[data-a=drop]', o.drop || 'Behoririka'); await p.waitForSelector('[data-s=drop] button'); await p.click('[data-s=drop] button >> nth=0'); await p.waitForTimeout(200); }
+  await p.fill('[data-k=dnote]', o.dnote || 'en face de la pharmacie');
   if (o.prov) { await p.click('.wz-toggle:has([data-k=prov])'); await p.fill('[data-k=city]', o.prov.city); await p.fill('[data-k=coop]', o.prov.coop); }
   if (o.shot3) await p.screenshot({ path: o.shot3 });
   await p.click('[data-next]');

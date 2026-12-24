@@ -58,30 +58,40 @@ export function centreShare(st, fee) {
 
 // ---------------------------------------------------------------- conditions de transport (catégories S / M / L / XL)
 export const CATS = ['S', 'M', 'L', 'XL'];
+// Tailles par volume (m³) et par poids. Poids volumétrique = volume × vol_kg_m3 (200 kg/m³, soit L×l×h en cm ÷ 5 000) :
+// un colis gros mais léger compte au moins pour son poids volumétrique ; poids retenu = le plus grand des deux.
 export function catTable(st) {
   const n = (k, d) => Number(st[k] ?? d);
   return [
-    { k: 'S', kg: n('cat_s_kg', 3), cm: n('cat_s_cm', 40), fee: n('cat_s_fee', 0), ex: st.cat_s_ex || '', vehicle: 'velo' },
-    { k: 'M', kg: n('cat_m_kg', 10), cm: n('cat_m_cm', 50), fee: n('cat_m_fee', 1000), ex: st.cat_m_ex || '', vehicle: 'velo' },
-    { k: 'L', kg: n('cat_l_kg', 25), cm: n('cat_l_cm', 80), fee: n('cat_l_fee', 3000), ex: st.cat_l_ex || '', vehicle: 'moto' },
-    ...(st.xl_enabled === '1' ? [{ k: 'XL', kg: null, cm: null, fee: null, ex: st.cat_xl_ex || '', vehicle: 'devis' }] : []),
+    { k: 'S', kg: n('cat_s_kg', 3), cm: n('cat_s_cm', 40), m3: n('cat_s_m3', 0.015), fee: n('cat_s_fee', 0), ex: st.cat_s_ex || '', vehicle: 'velo' },
+    { k: 'M', kg: n('cat_m_kg', 10), cm: n('cat_m_cm', 50), m3: n('cat_m_m3', 0.05), fee: n('cat_m_fee', 1000), ex: st.cat_m_ex || '', vehicle: 'velo' },
+    { k: 'L', kg: n('cat_l_kg', 25), cm: n('cat_l_cm', 80), m3: n('cat_l_m3', 0.15), fee: n('cat_l_fee', 3000), ex: st.cat_l_ex || '', vehicle: 'moto' },
+    ...(st.xl_enabled === '1' ? [{ k: 'XL', kg: null, cm: null, m3: null, fee: null, ex: st.cat_xl_ex || '', vehicle: 'devis' }] : []),
   ];
+}
+// Mesures d'un colis : volume (m³), poids volumétrique et poids retenu (kg).
+export function sizeInfo(st, { weight = null, dims = null } = {}) {
+  const volume = dims && dims.every((x) => Number(x) > 0) ? (dims[0] * dims[1] * dims[2]) / 1e6 : null;
+  const volKg = volume != null ? Math.round(volume * Number(st.vol_kg_m3 ?? 200) * 10) / 10 : null;
+  const w = Number(weight) || null;
+  return { volume: volume != null ? Math.round(volume * 10000) / 10000 : null, vol_kg: volKg, weight: w, taxed_kg: Math.max(w || 0, volKg || 0) || null };
 }
 // Colis.mg ne transporte que ce qui tient sur un vélo ou une moto : au-delà de L, l'envoi est refusé (sauf si les devis XL sont activés).
 export function tooBig(st, category) {
   return category === 'XL' && st.xl_enabled !== '1'
-    ? `Trop lourd ou trop grand : Colis.mg ne transporte que ce qui tient sur un vélo ou une moto (jusqu'à ${Number(st.cat_l_kg ?? 25)} kg et ${Number(st.cat_l_cm ?? 80)} cm).`
+    ? `Trop lourd ou trop volumineux : Colis.mg ne transporte que ce qui tient sur un vélo ou une moto (jusqu'à ${Number(st.cat_l_kg ?? 25)} kg, ${String(Number(st.cat_l_m3 ?? 0.15)).replace('.', ',')} m³ et ${Number(st.cat_l_cm ?? 80)} cm).`
     : null;
 }
-// Catégorie retenue : la plus élevée entre celle choisie, le poids et la plus grande dimension.
+// Catégorie retenue : la plus élevée entre celle choisie, le poids retenu (réel ou volumétrique), le volume et la plus grande dimension.
 export function categoryOf(st, { category = null, weight = null, dims = null } = {}) {
   const t = catTable(st);
   const idx = (k) => Math.max(0, CATS.indexOf(String(k || '').toUpperCase()));
   let i = category ? idx(category) : 0;
-  const w = Number(weight) || 0, side = dims ? Math.max(...dims.map(Number)) : 0;
+  const z = sizeInfo(st, { weight, dims });
+  const side = dims ? Math.max(...dims.map(Number)) : 0;
   const byLimit = (v, key) => { if (!v) return 0; const j = t.findIndex((c) => c[key] != null && v <= c[key]); return j < 0 ? 3 : j; };
-  i = Math.max(i, byLimit(w, 'kg'), byLimit(side, 'cm'));
-  if (w > Number(st.moto_max_kg ?? 30)) i = 3;
+  i = Math.max(i, byLimit(z.taxed_kg, 'kg'), byLimit(z.volume, 'm3'), byLimit(side, 'cm'));
+  if ((Number(weight) || 0) > Number(st.moto_max_kg ?? 30)) i = 3;
   return CATS[i];
 }
 // Prix : base (axe / défaut, ou tarif direct si récupération et livraison proches) + catégorie + options.
@@ -127,4 +137,14 @@ export function priceOf(st, { base, category, fragile = false, express = false, 
   // Encaissement d'une grosse valeur : +1 % au-delà de 200 000 Ar.
   if (cashValue > Number(st.big_value ?? 200000)) lines.push([`Encaissement grosse valeur (${Number(st.big_value_pct ?? 1)} %)`, Math.round((cashValue * Number(st.big_value_pct ?? 1)) / 100)]);
   return { fee: lines.reduce((a, l) => a + l[1], 0), lines, moto_only: c.k === 'L', devis: c.k === 'XL' };
+}
+
+// Prix par axe : centre-ville (à partir de 2 000 Ar) ou périphérie (à partir de 5 000 Ar) ; l'agent ajuste ensuite.
+// Périphérie = lieu de livraison loin du centre (si localisé) ou dont l'adresse cite un quartier de la liste.
+export const PERIPH_PLACES = 'Itaosy, Andranonahoatra, Ampitatafika, Anosizato Andrefana, Fenoarivo, Ambohidratrimo, Ivato, Talatamaty, Ambohibao, Ambohitrimanjaka, Ambohimanarina, Sabotsy Namehana, Ankadikely Ilafy, Ambohimangakely, Ambohimalaza, Alasora, Andoharanofotsy, Tanjombato, Ankaraobato, Ambohijanaka, Iavoloha, Bongatsara, Ambohidrapeto, Antehiroka, Mahitsy, Ambatolampy Tsimahafotsy';
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export function periphByText(st, text) {
+  const t = ` ${norm(text)} `;
+  if (!t.trim()) return false;
+  return String(st.periph_places || PERIPH_PLACES).split(/[,;\n]+/).map(norm).filter((x) => x.length >= 3).some((x) => t.includes(` ${x} `));
 }

@@ -350,6 +350,29 @@ const KIND_FR = { pharmacy: 'Pharmacie', school: 'École', university: 'Universi
   restaurant: 'Restaurant', cafe: 'Café', hotel: 'Hôtel', place_of_worship: 'Église / lieu de culte', fuel: 'Station-service', bus_station: 'Gare routière', bus_stop: 'Arrêt de bus', townhall: 'Mairie',
   police: 'Police', post_office: 'Poste', shop: 'Boutique', mall: 'Centre commercial', suburb: 'Quartier', neighbourhood: 'Quartier', quarter: 'Quartier', village: 'Village', primary: 'Route', secondary: 'Route',
   tertiary: 'Rue', residential: 'Rue', road: 'Rue', stadium: 'Stade', park: 'Parc', convenience: 'Épicerie', clothes: 'Boutique de vêtements', hardware: 'Quincaillerie', mobile_phone: 'Téléphonie' };
+// Repères proches d'un point (sociétés, magasins, ambassades, banques, églises…) : servent à décrire le lieu
+// (« près de l'Ambassade de Libye ») et à proposer un repère au client. Source : OpenStreetMap (Photon).
+const POI_KEYS = ['amenity', 'shop', 'office', 'tourism', 'leisure', 'healthcare', 'craft', 'historic', 'building', 'public_transport', 'man_made'];
+export async function nearbyPlaces(lat, lng) {
+  try {
+    const c = new AbortController(); setTimeout(() => c.abort(), 5000);
+    const j = await (await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=15&radius=0.35&lang=fr`, { signal: c.signal })).json();
+    const out = [];
+    for (const f of j.features || []) {
+      const p = f.properties || {}, [x, y] = f.geometry.coordinates;
+      if (!p.name || !POI_KEYS.includes(p.osm_key) || ['yes', 'house', 'residential', 'apartments'].includes(p.name.toLowerCase())) continue;
+      if (out.some((o) => o.name === p.name)) continue;
+      out.push({ name: p.name, kind: KIND_FR[p.osm_value] || '', m: Math.round(haversine(lat, lng, y, x) * 1000) });
+    }
+    return out.sort((a, b) => a.m - b.m).slice(0, 6);
+  } catch { return []; }
+}
+// Description lisible d'un point : « près de X, rue, quartier ».
+export async function describePlace(lat, lng) {
+  const [base, near] = await Promise.all([reverse(lat, lng), nearbyPlaces(lat, lng)]);
+  const p = near.find((x) => x.m <= 150);
+  return { label: p ? `${p.name}${p.kind ? ` (${p.kind.toLowerCase()})` : ''}, ${base}` : base, near };
+}
 export async function reverse(lat, lng) {
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=17&accept-language=fr&lat=${lat}&lon=${lng}`);

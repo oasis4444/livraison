@@ -4,7 +4,7 @@
 import { fail, json, str, int, normalizePhone, randomHex, hashPassword, haversineKm, now, csv, fmtDate } from './lib.js';
 import { q, one, all, run, settings, audit, notify, alertAdmins, inAxe, SLOT_SQL, slotRoute, courierAxeState } from './worker.js';
 import { matchTrip, logSync, nearest, simplify, rateLimit } from './trips.js';
-import { planWindows, nextWindows, centreShare, categoryOf, priceOf, catTable, zoneFee, tooBig, farRules, zoneTable } from './rules.js';
+import { planWindows, nextWindows, centreShare, categoryOf, priceOf, catTable, zoneFee, tooBig, farRules, zoneTable, periphByText, sizeInfo, PERIPH_PLACES } from './rules.js';
 import { smsStep } from './sms.js';
 import { PAYOUT_METHODS, payoutOf, payoutAccounts, savePayoutDetails, payoutDetails } from './payouts.js';
 
@@ -201,7 +201,7 @@ export const isAgentReview = (s) => !!s?.review && String(s.review).includes(AGE
 export function publicShipment(s) {
   withCrew(s);
   return {
-    fee_estimate: isAgentReview(s), sender_id: s.sender_id,
+    fee_estimate: isAgentReview(s), fee_from: isAgentReview(s) && /\((Centre-ville|Périphérie)\)/.test(s.fee_detail || ''), sender_id: s.sender_id,
     id: s.id, ref: s.ref, external_ref: s.external_ref, status: s.status, step: stepOf(s), step_label: STEP_FR[stepOf(s)], stage_at: s.stage_at, source: s.source,
     // Commande Tsena Ampandrana : livraison simple, pas de code de réception (photo + position GPS suffisent)
     from_tsena: !!s.from_tsena, no_code: !!s.from_tsena,
@@ -440,9 +440,14 @@ export function parseSize(b) {
 // Frais de base : selon la distance (zones) si les deux adresses sont localisées, sinon frais de l'axe / par défaut.
 // Destination en périphérie (loin du centre Colis.mg) : au moins le tarif « Périphérie » ; récupération éloignée : frais en plus.
 const CITY = [-18.9065, 47.5253]; // Analakely, si la position du centre n'est pas connue
-async function baseFee(env, st, plat, plng, dlat, dlng) {
+async function baseFee(env, st, plat, plng, dlat, dlng, dropText = '') {
   const C = (await centrePoint(env).catch(() => null)) || CITY;
   const far = farRules(st, { pickupKm: plat != null ? haversineKm(C[0], C[1], plat, plng) : null, dropKm: dlat != null ? haversineKm(C[0], C[1], dlat, dlng) : null });
+  if (st.price_mode === 'axe') {
+    const periphOn = far.periph || periphByText(st, dropText);
+    const km = plat != null && dlat != null ? Math.round(haversineKm(plat, plng, dlat, dlng) * Number(st.road_factor || 1.3) * 10) / 10 : null;
+    return { base: periphOn ? Number(st.axe_periph_fee ?? 5000) : Number(st.axe_city_fee ?? 2000), km, zone: periphOn ? 'Périphérie' : 'Centre-ville', direct: false, pickupFar: 0, from: true };
+  }
   // Livraison loin du centre : au moins la zone du lieu de livraison vu depuis le centre (Périphérie, Zone éloignée ou très éloignée).
   const minZ = far.periph ? zoneFee(st, far.dropKm * Number(st.road_factor || 1.3)) : null;
   const min = minZ && minZ.fee > far.periphFee ? minZ : { fee: far.periphFee, zone: 'Périphérie' };
@@ -488,7 +493,7 @@ export async function createShipment(env, b, { sender, source, merchant = null, 
   { const big = tooBig(st, category); if (big) fail(400, 'too_big', big); }
   const express = yes(b.express), fragile = yes(b.fragile), centreDrop = yes(b.centre_drop) && ['L', 'XL'].includes(category) && !express;
   // Livraison directe : récupération et livraison proches → un seul livreur, sans passer par le centre, tarif direct.
-  const bf = await baseFee(env, st, plat, plng, dlat, dlng);
+  const bf = await baseFee(env, st, plat, plng, dlat, dlng, b.drop_addr);
   const qty = Math.max(1, Math.min(50, Number(b.qty ?? b.quantity ?? 1) || 1));
   const price = priceOf(st, { base: bf.base, zone: bf.zone, pickupFar: bf.pickupFar, category, fragile, express, centreDrop, qty, cashValue: value_paid ? 0 : declared });
   let fee = price.fee;
@@ -540,7 +545,7 @@ export async function createShipment(env, b, { sender, source, merchant = null, 
       const what = s.kind === 'achat' ? 'Achat à récupérer' : s.kind === 'document' ? 'Document' : 'Colis';
       const when = b.when_note ? ` · souhait : ${String(b.when_note).slice(0, 120)}` : '';
       await run(env, 'INSERT INTO support_messages (user_id, author_id, from_centre, body, shipment_id, at, read_user) VALUES (?,?,?,?,?,?,1)', sender.id, sender.id, 0,
-        `📦 Nouvelle demande ${s.ref} — ${what} : ${s.pickup_addr} → ${s.drop_addr} (${s.recipient_name}, ${s.recipient_phone})${s.description ? ` · ${s.description}` : ''} · estimation ${fee} Ar${when}`, s.id, now());
+        `📦 Nouvelle demande ${s.ref} — ${what} : ${s.pickup_addr} → ${s.drop_addr} (${s.recipient_name}, ${s.recipient_phone})${s.description ? ` · ${s.description}` : ''} · ${bf.from ? 'à partir de' : 'estimation'} ${fee} Ar${when}`, s.id, now());
     }
     return { shipment: s };
   }
@@ -584,7 +589,7 @@ async function quoteShipment(ctx, env) {
   const w = Number(String(b.weight ?? b.weight_kg ?? '').replace(',', '.')) || 0;
   const dims = [b.l, b.w, b.h].every((x) => Number(x) > 0) ? [b.l, b.w, b.h].map(Number) : null;
   const category = categoryOf(st, { category: b.category, weight: w, dims });
-  const bf = await baseFee(env, st, plat, plng, lat, lng);
+  const bf = await baseFee(env, st, plat, plng, lat, lng, b.drop_addr ?? b.drop);
   const express = yes(b.express);
   const value = Number(b.value ?? b.declared_value ?? 0) || 0;
   const big = tooBig(st, category);
@@ -595,7 +600,7 @@ async function quoteShipment(ctx, env) {
   const maxValue = Number(st.max_value || 300000);
   // Les heures & axes des livreurs ne sont pas montrés aux clients : c'est le centre qui programme.
   const deps = lat == null || ctx.user?.role !== 'admin' ? [] : (await departures(env)).filter((d) => !d.started && inAxe(d, lat, lng));
-  return json({ fee: price.fee, lines: price.lines, base_fee: base, direct, distance_km: bf.km, zone: bf.zone, category, moto_only: price.moto_only,
+  return json({ fee: price.fee, from: !!bf.from, size: sizeInfo(st, { weight: w, dims }), lines: price.lines, base_fee: base, direct, distance_km: bf.km, zone: bf.zone, category, moto_only: price.moto_only,
     review: value > maxValue ? 'value' : price.devis ? 'devis' : null, max_value: maxValue, departures: deps.map(({ route, ...d }) => d) });
 }
 
@@ -605,7 +610,9 @@ async function conditions(ctx, env) {
   return json({ version: st.terms_version || null, categories: catTable(st), options: { fragile: Number(st.opt_fragile), express: Number(st.opt_express), wait: Number(st.opt_wait), return_percent: Number(st.return_fee_percent),
     pickup_large: Number(st.pickup_fee_large), multi_discount: Number(st.multi_discount ?? 50), big_value: Number(st.big_value ?? 200000), big_value_pct: Number(st.big_value_pct ?? 1), xl_min: Number(st.xl_min_fee ?? 15000) },
     direct: { km: Number(st.direct_km), fee: Number(st.direct_fee) }, limits: { bike_kg: Number(st.bike_max_kg), moto_kg: Number(st.moto_max_kg), max_value: Number(st.max_value) },
-    zones: st.zones_enabled === '1' ? zoneTable(st).map((z) => [z.n, z.km, z.fee, z.zone]) : null,
+    zones: st.price_mode !== 'axe' && st.zones_enabled === '1' ? zoneTable(st).map((z) => [z.n, z.km, z.fee, z.zone]) : null,
+    price_mode: st.price_mode === 'axe' ? 'axe' : 'distance', axe: { city: Number(st.axe_city_fee ?? 2000), periph: Number(st.axe_periph_fee ?? 5000), places: String(st.periph_places || PERIPH_PLACES) },
+    vol_kg_m3: Number(st.vol_kg_m3 ?? 200), landmarks: String(st.landmarks ?? '').split(/\n+/).map((x) => x.trim()).filter(Boolean),
     far: { periph_km: Number(st.periph_km ?? 8), periph_fee: Number(st.zone4_fee ?? 5000), far1_km: Number(st.pickup_far1_km ?? 8), far1_fee: Number(st.pickup_far1_fee ?? 1000), far2_km: Number(st.pickup_far2_km ?? 12), far2_fee: Number(st.pickup_far2_fee ?? 2000) },
     default_fee: Number(st.default_fee || 3000), max_attempts: Number(st.max_attempts ?? 2), centre_keep_days: Number(st.centre_keep_days ?? 7),
     liability_cap: Number(st.liability_cap) || null, centre_addr: st.centre_addr || '', support_phone: st.support_phone || '038 51 201 42' });

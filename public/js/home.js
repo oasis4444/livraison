@@ -56,7 +56,8 @@ export async function mountHome(app, { onAuth }) {
 
 function page(c) {
   const zones = c?.zones || null, cats = c?.categories || [], o = c?.options || {};
-  const minFee = zones ? zones[0][2] : (c?.default_fee || 2000);
+  const axe = c?.price_mode === 'axe' ? c.axe : null;
+  const minFee = axe ? axe.city : zones ? zones[0][2] : (c?.default_fee || 2000);
   const phone = c?.support_phone || '';
   const addr = c?.centre_addr || 'Lot II V 89 Ampandrana, Antananarivo';
   return `
@@ -111,10 +112,14 @@ function page(c) {
   <section class="h-sec alt" id="tarifs"><div class="h-wrap">
     <div class="h-head2 reveal"><span class="h-kicker">${L2('Tarifs', 'Saran-dalana')}</span><h2>${L2('Un prix selon la distance, rien à négocier.', 'Arakaraka ny halavirana ny vidiny, tsy misy ady varotra.')}</h2>
       <p>${L2('Distance calculée entre la récupération et la livraison. Les suppléments de taille et les options s\'ajoutent, et tout est détaillé avant l\'envoi.', 'Kajiana ny halavirana eo amin\'ny fakana sy ny fanaterana. Ampiana ny haben\'ny entana sy ny safidy, ary aseho amin\'ny antsipiriany mialoha.')}</p></div>
-    ${zones ? `<div class="h-zones reveal">${zones.map(([n, km, fee, name], i) => `<div class="h-zone ${i === 0 ? 'hl' : ''}"><span class="h-zone-n">${({ 'Périphérie': L2('Périphérie', 'Manodidina'), 'Zone éloignée': L2('Zone éloignée', 'Lavitra'), 'Zone très éloignée': L2('Zone très éloignée', 'Lavitra be') })[name] || (km == null ? L2('Périphérie', 'Manodidina') : `Zone ${n}`)}</span>
+    ${axe ? `<div class="h-zones h-zones2 reveal">
+      <div class="h-zone hl"><span class="h-zone-n">${L2('Centre-ville', 'Afovoan-tanàna')}</span><b>${L2('dès', 'manomboka')} ${ar(axe.city)}</b><span class="h-zone-d">${L2('Antananarivo ville', 'Antananarivo renivohitra')}</span></div>
+      <div class="h-zone"><span class="h-zone-n">${L2('Périphérie', 'Manodidina')}</span><b>${L2('dès', 'manomboka')} ${ar(axe.periph)}</b><span class="h-zone-d">${esc(axe.places.split(/[,;\n]+/).slice(0, 6).map((x) => x.trim()).join(', '))}…</span></div>
+      <p class="h-far">${L2('Prix de départ : notre agent fixe avec vous le prix exact et l\'horaire selon le trajet, la taille et l\'urgence.', 'Vidiny fiaingana : ny agent-nay no hifanaraka aminao ny vidiny marina sy ny ora araka ny lalana, ny habe ary ny maika.')}</p></div>` : ''}
+    ${!axe && zones ? `<div class="h-zones reveal">${zones.map(([n, km, fee, name], i) => `<div class="h-zone ${i === 0 ? 'hl' : ''}"><span class="h-zone-n">${({ 'Périphérie': L2('Périphérie', 'Manodidina'), 'Zone éloignée': L2('Zone éloignée', 'Lavitra'), 'Zone très éloignée': L2('Zone très éloignée', 'Lavitra be') })[name] || (km == null ? L2('Périphérie', 'Manodidina') : `Zone ${n}`)}</span>
       <b>${ar(fee)}</b><span class="h-zone-d">${km == null ? L2(`plus de ${zones[i - 1][1]} km`, `mihoatra ny ${zones[i - 1][1]} km`) : i ? L2(`de ${zones[i - 1][1]} à ${km} km`, `${zones[i - 1][1]} ka hatramin'ny ${km} km`) : L2(`jusqu'à ${km} km`, `hatramin'ny ${km} km`)}</span>
       <div class="h-bar-km"><i style="width:${Math.min(100, ((km ?? (zones[i - 1][1] * 1.4)) / (zones[zones.length - 2][1] * 1.4)) * 100)}%"></i></div></div>`).join('')}</div>` : ''}
-    ${c?.far ? `<p class="h-far reveal">${L2(`📍 Périphérie (plus de ${c.far.periph_km} km du centre) : au moins ${ar(c.far.periph_fee)}. Récupération éloignée : ${ar(c.far.far1_fee)} au-delà de ${c.far.far1_km} km, ${ar(c.far.far2_fee)} au-delà de ${c.far.far2_km} km.`, `📍 Manodidina (mihoatra ny ${c.far.periph_km} km avy amin'ny centre) : farafahakeliny ${ar(c.far.periph_fee)}. Fakana lavitra : ${ar(c.far.far1_fee)} raha mihoatra ny ${c.far.far1_km} km, ${ar(c.far.far2_fee)} raha mihoatra ny ${c.far.far2_km} km.`)}</p>` : ''}
+    ${!axe && c?.far ? `<p class="h-far reveal">${L2(`📍 Périphérie (plus de ${c.far.periph_km} km du centre) : au moins ${ar(c.far.periph_fee)}. Récupération éloignée : ${ar(c.far.far1_fee)} au-delà de ${c.far.far1_km} km, ${ar(c.far.far2_fee)} au-delà de ${c.far.far2_km} km.`, `📍 Manodidina (mihoatra ny ${c.far.periph_km} km avy amin'ny centre) : farafahakeliny ${ar(c.far.periph_fee)}. Fakana lavitra : ${ar(c.far.far1_fee)} raha mihoatra ny ${c.far.far1_km} km, ${ar(c.far.far2_fee)} raha mihoatra ny ${c.far.far2_km} km.`)}</p>` : ''}
     <div class="h-cats reveal">
       <div class="h-cats-t"><h3>${L2('Taille du colis', 'Haben\'ny colis')}</h3><p>${L2('On retient la plus grande des deux : poids ou dimension.', 'Ny lehibe indrindra amin\'ny lanja sy ny habe no raisina.')}</p></div>
       ${cats.map((k, i) => `<div class="h-cat"><span class="h-cat-k">${k.k}</span><div><b>${k.fee == null ? L2('Sur devis', 'Devis') : k.fee ? `+ ${ar(k.fee)}` : L2('Inclus', 'Tafiditra')}</b>
@@ -260,7 +265,7 @@ function calculator(app, c) {
     res.innerHTML = `<span class="h-muted">${L2('Calcul…', 'Kajiana…')}</span>`;
     try {
       const r = await api('POST', '/api/estimate', { pickup_lat: pts.p.lat, pickup_lng: pts.p.lng, drop_lat: pts.d.lat, drop_lng: pts.d.lng, category: cat });
-      res.innerHTML = `<div class="h-res-top"><span>${r.distance_km != null ? `${String(Math.round(r.distance_km * 10) / 10).replace('.', ',')} km${r.zone ? ` · ${esc(r.zone)}` : ''}` : ''}</span><b>${r.review === 'devis' ? L2('Sur devis', 'Devis') : '~ ' + ar(r.fee)}</b></div>
+      res.innerHTML = `<div class="h-res-top"><span>${r.distance_km != null ? `${String(Math.round(r.distance_km * 10) / 10).replace('.', ',')} km${r.zone ? ` · ${esc(r.zone)}` : ''}` : ''}</span><b>${r.review === 'devis' ? L2('Sur devis', 'Devis') : (r.from ? L2('dès ', 'manomboka ') : '~ ') + ar(r.fee)}</b></div>
         ${(r.lines || []).map(([l, a]) => `<div class="h-res-l"><span>${esc(l)}</span><span>${ar(a)}</span></div>`).join('')}
         <small class="h-muted">${r.review === 'devis' ? L2(`XL : le centre vous envoie un devis, à partir de ${ar(c?.options?.xl_min || 15000)}.`, `XL : ny centre no mandefa devis, manomboka ${ar(c?.options?.xl_min || 15000)}.`) : L2('Prix estimatif : notre agent vous confirme le prix et l\'horaire selon le trajet réel.', 'Vidiny tombana : hamafisin\'ny agent-nay ny vidiny sy ny ora arakaraka ny lalana.')}</small>`;
     } catch (e) { res.innerHTML = `<span class="h-muted">${esc(e.message)}</span>`; }

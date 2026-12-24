@@ -49,7 +49,11 @@ export function fullHtml(c) {
     <p>Les délais affichés sont des estimations. Ils peuvent changer en cas de pluie forte, d'embouteillage ou d'événement imprévu. Le client est alors prévenu.</p>
     <h3>Article 2 — Tarifs selon la distance</h3>
     <p>La récupération chez l'expéditeur est gratuite pour les colis S et M. Les frais de livraison dépendent de la distance entre le lieu de récupération et le lieu de livraison :</p>
-    ${zones.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zone</th><th>Distance</th><th>Frais (colis S)</th></tr></thead><tbody>
+    ${c.price_mode === 'axe' ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Secteur</th><th>Exemples</th><th>Frais (colis S)</th></tr></thead><tbody>
+      <tr><td>Centre-ville</td><td>Antananarivo ville</td><td>à partir de ${ar(c.axe.city)}</td></tr>
+      <tr><td>Périphérie</td><td>${esc(c.axe.places)}</td><td>à partir de ${ar(c.axe.periph)}</td></tr></tbody></table></div>
+      <p>Ce sont des prix de départ : l'agent Colis.mg fixe avec vous le prix exact selon le trajet, la taille, le poids et l'urgence.</p>`
+    : zones.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zone</th><th>Distance</th><th>Frais (colis S)</th></tr></thead><tbody>
       ${zones.map(([n, km, fee, name], i) => `<tr><td>${name || (km == null ? 'Périphérie' : `Zone ${n}`)}</td><td>${km == null ? `plus de ${zones[i - 1][1]} km` : i ? `de ${zones[i - 1][1]} à ${km} km` : `jusqu'à ${km} km`}</td><td>${ar(fee)}${km == null ? ' ou sur devis' : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p>Frais de livraison : ${ar(c.default_fee)} (selon l'axe).</p>`}
     ${c.far ? `<p><b>Périphérie :</b> une livraison à plus de ${c.far.periph_km} km du centre Colis.mg (Ambohidratrimo, Ivato, Talatamaty…) coûte au moins ${ar(c.far.periph_fee)} (ou le tarif de sa zone éloignée / très éloignée vue depuis le centre), quelle que soit la distance du trajet.</p>
     <p><b>Récupération éloignée :</b> si le lieu de récupération est à plus de ${c.far.far1_km} km du centre Colis.mg, la récupération coûte ${ar(c.far.far1_fee)} ; à plus de ${c.far.far2_km} km, ${ar(c.far.far2_fee)}.</p>` : ''}
@@ -57,10 +61,11 @@ export function fullHtml(c) {
     <h3>Article 3 — Catégories de taille et de poids</h3>
     <p>Chaque colis est classé dans une catégorie. On retient la plus élevée des deux : celle du poids ou celle de la taille.</p>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Catégorie</th><th>Exemples</th><th>Limites</th><th>Supplément</th><th>Récupération</th></tr></thead><tbody>
-      ${c.categories.map((k, i) => `<tr><td><b>${k.k}</b></td><td>${esc(k.ex)}</td><td>${k.kg ? `${i ? `de ${c.categories[i - 1].kg} à ` : 'jusqu\'à '}${k.kg} kg, jusqu'à ${k.cm} cm` : `plus de ${c.categories[i - 1].kg} kg ou plus de ${c.categories[i - 1].cm} cm`}</td>
+      ${c.categories.map((k, i) => `<tr><td><b>${k.k}</b></td><td>${esc(k.ex)}</td><td>${k.kg ? `${i ? `de ${c.categories[i - 1].kg} à ` : 'jusqu\'à '}${k.kg} kg, jusqu'à ${String(k.m3).replace('.', ',')} m³ et ${k.cm} cm` : `plus de ${c.categories[i - 1].kg} kg, ${String(c.categories[i - 1].m3).replace('.', ',')} m³ ou ${c.categories[i - 1].cm} cm`}</td>
         <td>${k.fee == null ? `sur devis, minimum ${ar(o.xl_min)}` : k.fee ? `+ ${ar(k.fee)}` : 'inclus'}</td><td>${k.k === 'XL' ? 'incluse dans le devis' : k.k === 'L' ? `${ar(o.pickup_large)}, ou dépôt au centre gratuit` : 'gratuite'}</td></tr>`).join('')}</tbody></table></div>
     <p>Exemples de prix : une robe livrée à 2 km : ${ar(z(2))} · un carton de 6 kg livré à 5 km : ${ar(z(5))} + ${ar(cat('M').fee)} = ${ar(z(5) + cat('M').fee)} · un colis L livré à 9 km : ${ar(z(9))} + ${ar(cat('L').fee)} = ${ar(z(9) + cat('L').fee)}, plus ${ar(o.pickup_large)} de récupération s'il n'est pas déposé au centre.</p>
     <p>L'expéditeur déclare la catégorie à la création de l'envoi. Le livreur la vérifie à la récupération et prend une photo. Si le colis est plus gros ou plus lourd que déclaré, la catégorie est corrigée et l'expéditeur reçoit le nouveau prix. Il peut accepter ou annuler sans frais à ce moment-là.</p>
+    <p><b>Volume et poids volumétrique.</b> La taille dépend du poids <b>et</b> du volume. Poids volumétrique = longueur × largeur × hauteur (en cm) ÷ ${Math.round(1e6 / (c.vol_kg_m3 || 200))}, soit ${c.vol_kg_m3 || 200} kg par m³. On retient le plus grand des deux poids (réel ou volumétrique) : un colis gros mais léger (oreillers, cartons vides) compte pour son volume ; un colis petit mais lourd (riz, outils) compte pour son poids. Exemple : un carton de 50 × 40 × 30 cm (0,06 m³) qui pèse 2 kg compte pour 12 kg, donc taille L.</p>
     <p>Limites par véhicule : ${c.limits.bike_kg} kg à vélo, ${c.limits.moto_kg} kg à moto. Au-delà, l'envoi passe obligatoirement sur devis.</p>
     <h3>Article 4 — Options et suppléments</h3>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Option</th><th>Prix</th><th>Précision</th></tr></thead><tbody>

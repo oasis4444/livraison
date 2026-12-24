@@ -208,9 +208,9 @@ async function trackPage(id) {
           </div>
           <div class="sp-money">
             ${s.value ? `<div><span>${L2('Marchandise', 'Entana')}${s.payment?.value_paid ? ` (${L2('déjà payée', 'efa voaloa')})` : ''}</span><span>${ar(s.value)}</span></div>` : ''}
-            ${s.fee_estimate ? `<div><span>${L2('Frais de livraison', 'Saran-dalana')} ${s.fee_estimate ? `<span class="sp-est">${L2('estimatif', 'tombana')}</span>` : ''}</span><span>~ ${ar(s.fee)}</span></div><small>${L2('Prix estimatif : l\'agent vous confirme le prix et l\'horaire dans la discussion.', 'Vidiny tombana : hamafisin\'ny agent ao amin\'ny resaka ny vidiny sy ny ora.')}</small>`
+            ${s.fee_estimate ? `<div><span>${L2('Frais de livraison', 'Saran-dalana')} ${s.fee_estimate ? `<span class="sp-est">${s.fee_from ? L2('à partir de', 'manomboka') : L2('estimatif', 'tombana')}</span>` : ''}</span><span>${s.fee_from ? '' : '~ '}${ar(s.fee)}</span></div><small>${L2('Prix estimatif : l\'agent vous confirme le prix et l\'horaire dans la discussion.', 'Vidiny tombana : hamafisin\'ny agent ao amin\'ny resaka ny vidiny sy ny ora.')}</small>`
               : (s.fee_detail || [[L2('Frais de livraison', 'Saran-dalana'), s.fee]]).map(([l, a]) => `<div><span>${esc(l)}</span><span>${ar(a)}</span></div>`).join('')}
-            <div class="tot"><span>${L2('À encaisser auprès du destinataire', 'Raisina amin\'ny mpandray')}${s.fee_estimate ? ` <span class="sp-est">${L2('estimatif', 'tombana')}</span>` : ''}</span><b>${s.fee_estimate ? '~ ' : ''}${ar(s.amount_to_collect)}</b></div>
+            <div class="tot"><span>${L2('À encaisser auprès du destinataire', 'Raisina amin\'ny mpandray')}${s.fee_estimate ? ` <span class="sp-est">${s.fee_from ? L2('à partir de', 'manomboka') : L2('estimatif', 'tombana')}</span>` : ''}</span><b>${s.fee_estimate ? '~ ' : ''}${ar(s.amount_to_collect)}</b></div>
             ${s.payment?.fee_at_pickup ? `<small>${L2('Frais payés au livreur à la récupération', 'Saran-dalana aloa rehefa haka')} : ${ar(s.payment.fee_at_pickup)}</small>` : ''}
           </div>
           ${s.delivery_pin && ['pending', 'assigned', 'picked_up'].includes(s.status) && mine === 'sender' ? `<div class="sp-pin"><small>${L2('Code PIN du destinataire', 'Kaody PIN an\'ny mpandray')}</small><b>${esc(s.delivery_pin)}</b></div>` : ''}

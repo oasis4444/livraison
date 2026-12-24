@@ -5,7 +5,7 @@
 //   4. le colis (sans montant à payer) et l'horaire souhaité ;
 //   5. discussion avec l'agent, qui confirme le prix et les horaires.
 // La demande est créée à la fin de l'étape 4 (POST /api/shipments) ; le prix affiché ensuite est estimatif.
-import { state, api, esc, ar, toast, toastErr, geocode, reverse, getPosition, makeMap, upsertMarker, icons, phoneFmt, time } from './core.js';
+import { state, api, esc, ar, toast, toastErr, geocode, reverse, describePlace, getPosition, makeMap, upsertMarker, icons, phoneFmt, time } from './core.js';
 
 const L2 = (fr, mg) => (state.lang === 'mg' ? mg : fr);
 const TANA = [-18.9100, 47.5250];
@@ -22,7 +22,7 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
     shop: '', shopPhone: '', order: '', shopPaid: 'paid', shopAmount: '',
     rname: P.nom || '', rphone: P.tel || '', self: false,
     kind: P.type || 'colis', desc: P.desc || P.description || '', cat: (P.categorie || P.category || '').toUpperCase() || '',
-    fragile: false, qty: 1, value: P.valeur ? String(P.valeur).replace(/\D/g, '') : '', pay: P.valeur ? 'cash' : 'none', ref: P.ref || '',
+    fragile: false, qty: 1, dl: '', dw: '', dh: '', kg: '', near: [], value: P.valeur ? String(P.valeur).replace(/\D/g, '') : '', pay: P.valeur ? 'cash' : 'none', ref: P.ref || '',
     prov: false, city: '', coop: '', centreDrop: false, when: 'soon', whenTxt: '', created: null,
   };
   const cond = await api('GET', '/api/conditions').catch(() => null);
@@ -31,12 +31,13 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
 
   const shell = () => {
     clearInterval(poll);
-    const mapStep = f.step === 2 || f.step === 3;
+    const mapStep = f.step === 2;
     root.innerHTML = `<div class="sp-page">
       <div class="sp-head"><h1>${f.mode === 'achat' ? L2('Récupérer un achat', 'Haka entana novidina') : L2('Nouvel envoi', 'Fandefasana vaovao')}</h1><p>${L2(`Étape ${f.step} sur 5 — ${STEPS[f.step - 1]}`, `Dingana ${f.step} amin'ny 5 — ${STEPS[f.step - 1]}`)}</p></div>
       <div class="wz-prog wz-prog5">${STEPS.map((s, i) => `<div class="${i < f.step ? 'on' : ''}"><i></i><span>${s}</span></div>`).join('')}</div>
       ${P.ref ? `<div class="sp-note">${L2('Commande reçue du logiciel de vente', 'Baiko avy amin\'ny logiciel de vente')} : <b>${esc(P.ref)}</b></div>` : ''}
-      <div class="wz-grid ${mapStep ? 'with-map' : ''}"><div class="sp-card wz-body" data-body></div>${mapStep ? `<div class="sp-card wz-map"><div data-map></div><div class="wz-maphint">${f.step === 2 ? L2('Déplacez le repère vert jusqu\'au point exact, en bord de route. Vous pouvez aussi toucher la carte.', 'Afindrao ny marika maitso any amin\'ny toerana marina, amoron-dalana. Azonao tsindriana koa ny sarintany.') : L2('Placez le repère orange au point exact de livraison.', 'Apetraho amin\'ny toerana marina hanaterana ny marika volomboasary.')}</div></div>` : ''}</div></div>`;
+      <datalist id="wz-lm">${(cond?.landmarks || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <div class="wz-grid ${mapStep ? 'with-map' : ''}"><div class="sp-card wz-body" data-body></div>${mapStep ? `<div class="sp-card wz-map"><div data-map></div><div class="wz-maphint">${L2('Déplacez le repère vert jusqu\'au point exact, en bord de route. Vous pouvez aussi toucher la carte.', 'Afindrao ny marika maitso any amin\'ny toerana marina, amoron-dalana. Azonao tsindriana koa ny sarintany.')}</div></div>` : ''}</div></div>`;
     const body = root.querySelector('[data-body]');
     body.innerHTML = [step1, step2, step3, step4, step5][f.step - 1]();
     wire(body);
@@ -61,16 +62,18 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
         <button type="button" data-shoppaid="paid" class="${f.shopPaid === 'paid' ? 'on' : ''}"><span class="wz-em">✅</span><b>${L2('Déjà payé', 'Efa voaloa')}</b><small>${L2('Le livreur récupère seulement', 'Maka fotsiny ny livreur')}</small></button>
         <button type="button" data-shoppaid="topay" class="${f.shopPaid === 'topay' ? 'on' : ''}"><span class="wz-em">💵</span><b>${L2('À payer au magasin', 'Aloa any amin\'ny fivarotana')}</b><small>${L2('L\'agent voit avec vous comment payer', 'Hiresaka aminao ny agent momba ny fandoavana')}</small></button></div></div>
       ${f.shopPaid === 'topay' ? `<label class="wz-f"><span>${L2('Montant à payer au magasin (Ar)', 'Vola aloa any amin\'ny fivarotana (Ar)')}</span><input data-k="shopAmount" inputmode="numeric" value="${esc(f.shopAmount)}" placeholder="45000"></label>` : ''}`
-    : `<label class="wz-f"><span>${L2('Où récupérer le colis ?', 'Aiza no haka ny colis?')}</span>${addrInput('pickup', L2('Ex : Anosy, Ampandrana, 67 Ha…', 'Ohatra : Anosy, Ampandrana, 67 Ha…'))}</label>`}
-    <p class="wz-note">${L2('Tapez le quartier (ex. <b>Anosy</b>) puis choisissez dans la liste. À l\'étape suivante, vous placerez le point exact sur la carte.', 'Soraty ny fokontany (ohatra <b>Anosy</b>) dia safidio ao amin\'ny lisitra. Amin\'ny dingana manaraka dia hapetrakao eo amin\'ny sarintany ny toerana marina.')}</p>
+    : `<label class="wz-f"><span>${L2('Où récupérer le colis ?', 'Aiza no haka ny colis?')}</span>${addrInput('pickup', L2('Ex : Ampandrana, en face Ambassade de Libye', 'Ohatra : Ampandrana, manoloana ny Ambassade de Libye'))}</label>
+      <label class="wz-f"><span>${L2('Repère connu (grande société, magasin, ambassade, église…)', 'Marika fantatra (orinasa lehibe, fivarotana, ambassade, fiangonana…)')}</span><input data-k="pnote" list="wz-lm" value="${esc(f.pnote)}" placeholder="${L2('Ex : en face Ambassade de Libye ; à côté de Shop Liantsoa', 'Ohatra : manoloana ny Ambassade de Libye ; akaikin\'ny Shop Liantsoa')}"></label>`}
+    <p class="wz-note">${L2('Tapez le quartier ou une grande société proche (ex. <b>Ampandrana Ambassade de Libye</b>, <b>Itaosy Andranonahoatra Shop Liantsoa</b>), puis choisissez dans la liste. À l\'étape suivante, vous ajustez le point exact sur la carte.', 'Soraty ny fokontany na orinasa lehibe akaiky (ohatra <b>Ampandrana Ambassade de Libye</b>, <b>Itaosy Andranonahoatra Shop Liantsoa</b>), dia safidio ao amin\'ny lisitra. Amin\'ny dingana manaraka dia amboarinao eo amin\'ny sarintany ny toerana marina.')}</p>
     ${nav(false)}`;
 
   // ---------------------------------------------------------------- étape 2 : précision sur la carte
   const step2 = () => `
     <div class="wz-f"><span>${f.mode === 'achat' ? L2('Lieu du magasin', 'Toeran\'ny fivarotana') : L2('Lieu de récupération', 'Toerana hakana')}</span>
       <div class="wz-placed"><i class="dot g"></i><div><b data-plabel>${esc(f.pickup?.label || '')}</b><small data-pgps>${f.pickup?.lat != null ? L2('Point placé sur la carte', 'Voapetraka eo amin\'ny sarintany') : L2('Touchez la carte pour placer le point', 'Tsindrio ny sarintany hametrahana ny toerana')}</small></div></div></div>
-    <label class="wz-f"><span>${L2('Adresse affichée (modifiable)', 'Adiresy (azo ovaina)')}</span><input data-k="plabelEdit" value="${esc(f.pickup?.label || '')}"></label>
-    <label class="wz-f"><span>${L2('Repère pour le livreur (portail, couleur, boutique…)', 'Marika ho an\'ny livreur (vavahady, loko, fivarotana…)')}</span><input data-k="pnote" value="${esc(f.pnote)}" placeholder="${L2('Portail bleu en face de la pharmacie', 'Vavahady manga manoloana ny fivarotam-panafody')}"></label>
+    <label class="wz-f"><span>${L2('Adresse décrite automatiquement selon la carte (modifiable)', 'Adiresy voasoratra ho azy araka ny sarintany (azo ovaina)')}</span><input data-k="plabelEdit" value="${esc(f.pickup?.label || '')}"></label>
+    <div class="wz-f" data-nearbox>${nearHtml()}</div>
+    <label class="wz-f"><span>${L2('Repère pour le livreur (grande société, portail, couleur…)', 'Marika ho an\'ny livreur (orinasa lehibe, vavahady, loko…)')}</span><input data-k="pnote" list="wz-lm" value="${esc(f.pnote)}" placeholder="${L2('Ex : en face Ambassade de Libye, portail bleu', 'Ohatra : manoloana ny Ambassade de Libye, vavahady manga')}"></label>
     <p class="wz-note">${L2('Récupération <b>en bord de route</b> ou dans un bâtiment de premier plan : le livreur n\'entre pas dans les ruelles.', 'Fakana <b>amoron-dalana</b> na trano voalohany manatrika ny lalana : tsy miditra lalan-kely ny livreur.')}</p>
     <div class="wz-nav"><button type="button" class="sp-btn line" data-back>${L2('Retour', 'Hiverina')}</button><button type="button" class="sp-btn dark grow" data-next>✅ ${L2('Valider ce lieu', 'Hamafiso ity toerana ity')}</button></div>`;
 
@@ -80,7 +83,8 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
     <div class="wz-row"><label class="wz-f"><span>${L2('Nom du destinataire', 'Anaran\'ny mpandray')}</span><input data-k="rname" value="${esc(f.rname)}" placeholder="Rasoa"></label>
       <label class="wz-f"><span>${L2('Téléphone du destinataire', 'Findain\'ny mpandray')}</span><input data-k="rphone" type="tel" inputmode="tel" value="${esc(f.rphone)}" placeholder="034 12 345 67"></label></div>
     <label class="wz-f"><span>${f.prov ? L2('Gare de la coopérative (à Tana)', 'Fijanonan\'ny koperativa (eto Tana)') : L2('Où livrer ?', 'Aiza no hanaterana?')}</span>${addrInput('drop', L2('Ex : Ivandry, Ambohidratrimo…', 'Ohatra : Ivandry, Ambohidratrimo…'))}</label>
-    <label class="wz-f"><span>${L2('Repère à la livraison (facultatif)', 'Marika amin\'ny fanaterana (tsy voatery)')}</span><input data-k="dnote" value="${esc(f.dnote)}" placeholder="${L2('Maison jaune après l\'église', 'Trano mavo aorian\'ny fiangonana')}"></label>
+    <label class="wz-f"><span>${L2('Repère clair à la livraison', 'Marika mazava amin\'ny fanaterana')} <b style="color:#c2410c">*</b></span><input data-k="dnote" list="wz-lm" value="${esc(f.dnote)}" placeholder="${L2('Ex : Itaosy Andranonahoatra, à côté de Shop Liantsoa', 'Ohatra : Itaosy Andranonahoatra, akaikin\'ny Shop Liantsoa')}"></label>
+    <p class="wz-note">${L2('Pas besoin de carte pour le destinataire : un repère clair suffit (grande société, magasin, église, école…). L\'agent et le livreur trouvent le lieu sur Google Maps et appellent le destinataire si besoin.', 'Tsy mila sarintany ho an\'ny mpandray : ampy ny marika mazava (orinasa, fivarotana, fiangonana, sekoly…). Ny agent sy ny livreur no mitady azy amin\'ny Google Maps ary miantso ny mpandray raha ilaina.')}</p>
     <label class="wz-toggle"><input type="checkbox" data-k="prov" ${f.prov ? 'checked' : ''}><span><b>🚌 ${L2('Envoi en province', 'Alefa any amin\'ny faritany')}</b><small>${L2('Remis à une coopérative (taxi-brousse) à Tana', 'Atolotra amin\'ny koperativa eto Tana')}</small></span><i></i></label>
     ${f.prov ? `<div class="wz-row"><label class="wz-f"><span>${L2('Ville de destination', 'Tanàna hanaterana')}</span><input data-k="city" value="${esc(f.city)}" placeholder="Fianarantsoa"></label>
       <label class="wz-f"><span>${L2('Coopérative', 'Koperativa')}</span><input data-k="coop" value="${esc(f.coop)}" placeholder="Kofmad, Sonatra…"></label></div>` : ''}
@@ -93,7 +97,13 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
     ${f.mode === 'achat' ? '' : `<div class="wz-f"><span>${L2('Type d\'envoi', 'Karazana entana')}</span><div class="wz-choice c2">${KINDS.map(([k, fr, mg, dfr, dmg, em]) => `<button type="button" data-kind="${k}" class="${f.kind === k ? 'on' : ''}"><span class="wz-em">${em}</span><b>${L2(fr, mg)}</b><small>${L2(dfr, dmg)}</small></button>`).join('')}</div></div>`}
     <label class="wz-f"><span>${f.mode === 'achat' ? L2('Qu\'avez-vous acheté ?', 'Inona no novidinao?') : L2('Que contient le colis ?', 'Inona no ao anatiny?')}</span><input data-k="desc" value="${esc(f.desc)}" placeholder="${L2('Ex : 2 robes, chaussures', 'Ohatra : akanjo 2, kiraro')}" maxlength="250"></label>
     <div class="wz-f"><span>${L2('Taille', 'Habe')} <a href="#" data-cond>${L2('Voir les conditions', 'Jereo ny fepetra')}</a></span>
-      <div class="wz-choice c3">${cats.map((k) => `<button type="button" data-cat="${k.k}" class="${f.cat === k.k ? 'on' : ''}"><b class="big">${k.k}</b><small>${k.kg ? `≤ ${k.kg} kg · ${k.cm} cm` : ''}</small><small class="ex">${esc((k.ex || '').replace(/\s*—.*$/, ''))}</small></button>`).join('')}</div></div>
+      <div class="wz-choice c3">${cats.map((k) => `<button type="button" data-cat="${k.k}" class="${f.cat === k.k ? 'on' : ''}"><b class="big">${k.k}</b><small>${k.kg ? `≤ ${k.kg} kg · ≤ ${String(k.m3 ?? '').replace('.', ',')} m³` : ''}</small><small class="ex">${esc((k.ex || '').replace(/\s*—.*$/, ''))}</small></button>`).join('')}</div></div>
+    <details class="wz-dims" ${f.dl || f.kg ? 'open' : ''}><summary>📏 ${L2('Je connais les mesures et le poids (plus précis)', 'Fantatro ny refy sy ny lanja (marina kokoa)')}</summary>
+      <div class="wz-row4"><label class="wz-f"><span>${L2('Longueur', 'Halava')} (cm)</span><input data-k="dl" inputmode="decimal" value="${esc(f.dl)}" placeholder="40"></label>
+        <label class="wz-f"><span>${L2('Largeur', 'Sakany')} (cm)</span><input data-k="dw" inputmode="decimal" value="${esc(f.dw)}" placeholder="30"></label>
+        <label class="wz-f"><span>${L2('Hauteur', 'Hahavony')} (cm)</span><input data-k="dh" inputmode="decimal" value="${esc(f.dh)}" placeholder="20"></label>
+        <label class="wz-f"><span>${L2('Poids', 'Lanja')} (kg)</span><input data-k="kg" inputmode="decimal" value="${esc(f.kg)}" placeholder="2"></label></div>
+      <div class="wz-volinfo" data-vol>${volHtml()}</div></details>
     <div class="wz-row"><label class="wz-toggle"><input type="checkbox" data-k="fragile" ${f.fragile ? 'checked' : ''}><span><b>🥚 ${L2('Fragile', 'Mora vaky')}</b><small>${L2('Verre, écran, gâteau', 'Fitaratra, écran, mofomamy')}</small></span><i></i></label>
       <label class="wz-f"><span>${L2('Nombre de colis', 'Isan\'ny colis')}</span><input data-k="qty" type="number" min="1" max="50" value="${f.qty}"></label></div>
     ${f.cat === 'L' && f.mode !== 'achat' ? `<label class="wz-toggle"><input type="checkbox" data-k="centreDrop" ${f.centreDrop ? 'checked' : ''}><span><b>🏢 ${L2('Je dépose le colis au centre', 'Apetrako ao amin\'ny centre ny colis')}</b><small>${esc(cond?.centre_addr || 'Ampandrana')} · ${L2('pas de récupération chez vous', 'tsy alaina any aminao')}</small></span><i></i></label>` : ''}
@@ -129,7 +139,7 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
   };
   const statusHtml = (s) => (s.fee_estimate
     ? `<div class="wz-wait"><span class="wz-dot"></span><div><b>${L2('En attente de l\'agent', 'Miandry ny agent')}</b><small>${L2('Il vous répond ici pour fixer le prix et l\'horaire.', 'Hamaly anao eto izy hametraka ny vidiny sy ny ora.')}</small></div>
-        <div class="wz-est"><small>${L2('Prix estimatif', 'Vidiny tombana')}</small><b>~ ${ar(s.fee)}</b><small>${L2('à confirmer par l\'agent', 'hamafisin\'ny agent')}</small></div></div>`
+        <div class="wz-est"><small>${s.fee_from ? L2('À partir de', 'Manomboka amin\'ny') : L2('Prix estimatif', 'Vidiny tombana')}</small><b>${s.fee_from ? '' : '~ '}${ar(s.fee)}</b><small>${L2('prix fixé avec l\'agent', 'vidiny ifanarahana amin\'ny agent')}</small></div></div>`
     : `<div class="wz-ok"><b>✅ ${L2('Envoi confirmé', 'Voamafy ny fandefasana')}</b>
         <div><span>${L2('Frais de livraison', 'Saran-dalana')}</span><b>${ar(s.fee)}</b></div>
         ${s.windows?.pickup?.[0] ? `<div><span>${L2('Récupération', 'Fakana')}</span><b>${dt(s.windows.pickup[0])} – ${time(s.windows.pickup[1])}</b></div>` : ''}
@@ -160,33 +170,56 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
     root.querySelector('[data-again]').onclick = () => { clearInterval(poll); sendWizard(root, { onDone, onCancel }); };
   };
 
+  // Mesures → volume (m³), poids volumétrique, poids retenu et taille correspondante (comme le serveur).
+  const measures = () => {
+    const d = [f.dl, f.dw, f.dh].map((x) => Number(String(x).replace(',', '.')));
+    const dims = d.every((x) => x > 0) ? d : null, w = Number(String(f.kg).replace(',', '.')) || 0;
+    if (!dims && !w) return null;
+    const vol = dims ? (d[0] * d[1] * d[2]) / 1e6 : null, volKg = vol != null ? vol * (cond?.vol_kg_m3 || 200) : 0, taxed = Math.max(w, volKg);
+    const cats = (cond?.categories || []).filter((k) => k.k !== 'XL'), side = dims ? Math.max(...d) : 0;
+    const idx = (v, key) => { if (!v) return 0; const j = cats.findIndex((c) => v <= c[key]); return j < 0 ? 3 : j; };
+    const i = Math.max(idx(taxed, 'kg'), idx(vol, 'm3'), idx(side, 'cm'));
+    return { dims, w, vol, volKg, taxed, cat: ['S', 'M', 'L', 'XL'][i] };
+  };
+  const nf = (x, n = 1) => Number(x).toLocaleString('fr-FR', { maximumFractionDigits: n });
+  const volHtml = () => {
+    const z = measures();
+    if (!z) return `<small>${L2('Poids volumétrique = longueur × largeur × hauteur (cm) ÷ 5 000. Un colis gros mais léger compte pour son volume ; le plus grand des deux poids décide de la taille.', 'Lanja araka ny habe = halava × sakany × hahavony (cm) ÷ 5 000. Ny lehibe indrindra amin\'ny lanja roa no mamaritra ny habe.')}</small>`;
+    return `${z.vol != null ? `<span>${L2('Volume', 'Habe')} <b>${nf(z.vol, 3)} m³</b></span><span>${L2('Poids volumétrique', 'Lanja araka ny habe')} <b>${nf(z.volKg)} kg</b></span>` : ''}${z.w ? `<span>${L2('Poids réel', 'Lanja tena izy')} <b>${nf(z.w)} kg</b></span>` : ''}
+      <span class="wz-taxed">${L2('Poids retenu', 'Lanja raisina')} <b>${nf(z.taxed)} kg</b> → ${z.cat === 'XL' ? `<b style="color:#c2410c">${L2('trop grand', 'lehibe loatra')}</b>` : `${L2('taille', 'habe')} <b>${z.cat}</b>`}</span>`;
+  };
+  const nearHtml = () => (f.near?.length ? `<span>${L2('Repères proches — touchez pour l\'ajouter', 'Marika akaiky — tsindrio raha hampiana')}</span><div class="wz-chips small">${f.near.map((x) => `<button type="button" data-near="${esc(x.name)}">📍 ${esc(x.name)}${x.kind ? ` <small>${esc(x.kind)}</small>` : ''} <small>${x.m} m</small></button>`).join('')}</div>` : '');
+
   const nav = (back) => `<div class="wz-nav">${back ? `<button type="button" class="sp-btn line" data-back>${L2('Retour', 'Hiverina')}</button>` : onCancel ? `<button type="button" class="sp-btn line" data-cancel>${L2('Annuler', 'Foanana')}</button>` : ''}<button type="button" class="sp-btn dark grow" data-next>${L2('Continuer', 'Tohizana')}</button></div>`;
 
   // ---------------------------------------------------------------- carte (étapes 2 et 3)
-  const initMap = () => {
-    const k = f.step === 2 ? 'pickup' : 'drop', other = k === 'pickup' ? 'drop' : 'pickup';
+  const initMap = async () => {
     map = makeMap(root.querySelector('[data-map]'), { zoom: 16, zoomControl: true, layers: true }); mk = {};
     if (!map) return;
-    const place = async (lat, lng, relabel = true) => {
-      const label = relabel ? await reverse(lat, lng) : f[k]?.label;
-      f[k] = { label: f[k]?.typed ? f[k].label : label, lat, lng, typed: f[k]?.typed };
-      if (f.step === 2) {
-        const pl = root.querySelector('[data-plabel]'), pe = root.querySelector('[data-k=plabelEdit]'), pg = root.querySelector('[data-pgps]');
-        if (pl) pl.textContent = f[k].label; if (pe && !f[k].typed) pe.value = f[k].label; if (pg) pg.textContent = L2('Point placé sur la carte', 'Voapetraka eo amin\'ny sarintany');
-      } else { const inp = root.querySelector('[data-a=drop]'); if (inp && !f.drop.typed) inp.value = f.drop.label; }
+    const place = async (lat, lng) => {
+      f.pickup = { ...(f.pickup || {}), lat, lng };
       draw();
+      const d = await describePlace(lat, lng);
+      if (f.step !== 2) return;
+      f.near = d.near;
+      if (!f.pickup.typed) f.pickup.label = d.label;
+      const pl = root.querySelector('[data-plabel]'), pe = root.querySelector('[data-k=plabelEdit]'), pg = root.querySelector('[data-pgps]'), nb = root.querySelector('[data-nearbox]');
+      if (pl) pl.textContent = f.pickup.label; if (pe && !f.pickup.typed) pe.value = f.pickup.label; if (nb) nb.innerHTML = nearHtml();
+      if (pg) pg.textContent = L2('Point placé sur la carte — adresse décrite automatiquement', 'Voapetraka — voasoratra ho azy ny adiresy');
     };
     const draw = () => {
-      if (f[k]?.lat != null) {
-        const m = upsertMarker(map, mk, k, [f[k].lat, f[k].lng], k === 'pickup' ? icons.a() : icons.b(), { draggable: true });
-        if (m && !m._wz) { m._wz = true; m.on('dragend', () => { const p = m.getLatLng(); place(p.lat, p.lng); }); }
-      }
-      if (f[other]?.lat != null) upsertMarker(map, mk, other, [f[other].lat, f[other].lng], other === 'pickup' ? icons.a() : icons.b());
+      if (f.pickup?.lat == null) return;
+      const m = upsertMarker(map, mk, 'pickup', [f.pickup.lat, f.pickup.lng], icons.a(), { draggable: true });
+      if (m && !m._wz) { m._wz = true; m.on('dragend', () => { const p = m.getLatLng(); f.pickup.typed = false; place(p.lat, p.lng); }); }
     };
-    map.on('click', (e) => place(e.latlng.lat, e.latlng.lng));
-    initMap.place = place; initMap.draw = draw;
+    map.on('click', (e) => { f.pickup = { ...(f.pickup || {}), typed: false }; place(e.latlng.lat, e.latlng.lng); });
+    if (f.pickup?.lat == null && f.pickup?.label) { // lieu tapé sans point : on propose le point trouvé pour ce texte
+      const g = (await geocode(f.pickup.label).catch(() => []))[0];
+      if (g && f.step === 2) { f.pickup = { ...f.pickup, lat: g.lat, lng: g.lng }; }
+    }
     draw();
-    map.setView(f[k]?.lat != null ? [f[k].lat, f[k].lng] : f[other]?.lat != null ? [f[other].lat, f[other].lng] : TANA, f[k]?.lat != null ? 17 : 13);
+    map.setView(f.pickup?.lat != null ? [f.pickup.lat, f.pickup.lng] : TANA, f.pickup?.lat != null ? 17 : 13);
+    if (f.pickup?.lat != null && !f.near?.length) describePlace(f.pickup.lat, f.pickup.lng).then((d) => { if (f.step !== 2) return; f.near = d.near; const nb = root.querySelector('[data-nearbox]'); if (nb) nb.innerHTML = nearHtml(); });
   };
 
   // ---------------------------------------------------------------- saisie
@@ -196,6 +229,11 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
       const k = e.target.dataset.k;
       if (k === 'plabelEdit') { if (f.pickup) { f.pickup.label = e.target.value; f.pickup.typed = true; const pl = root.querySelector('[data-plabel]'); if (pl) pl.textContent = e.target.value; } return; }
       if (k) { f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; if (k === 'qty') f.qty = Math.max(1, Number(f.qty) || 1); }
+      if (['dl', 'dw', 'dh', 'kg'].includes(k)) {
+        const z = measures(), box = body.querySelector('[data-vol]'); if (box) box.innerHTML = volHtml();
+        if (z && z.cat !== 'XL') { f.cat = z.cat; body.querySelectorAll('[data-cat]').forEach((b) => b.classList.toggle('on', b.dataset.cat === f.cat)); }
+        return;
+      }
       const a = e.target.dataset.a; if (!a) return;
       f[a] = null;
       clearTimeout(tmr);
@@ -219,13 +257,14 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
         const box = sb.closest('.wz-sug'), k = box.dataset.s, inp = body.querySelector(`[data-a=${k}]`), x = box._res?.[+sb.dataset.i];
         f[k] = x ? { label: x.label, lat: x.lat, lng: x.lng } : { label: inp.value.trim(), lat: null, lng: null, typed: true };
         inp.value = f[k].label; box.classList.add('hidden');
-        if (k === 'drop' && map) { if (f.drop.lat != null) { map.setView([f.drop.lat, f.drop.lng], 17); initMap.draw?.(); } }
         return;
       }
       if (e.target.closest('[data-gps]')) {
         try { const [lat, lng] = await getPosition(); const label = await reverse(lat, lng); f.pickup = { label, lat, lng }; body.querySelector('[data-a=pickup]').value = label; } catch (err) { toastErr(err); }
         return;
       }
+      const nr = e.target.closest('[data-near]');
+      if (nr) { const inp = body.querySelector('[data-k=pnote]'); f.pnote = `${L2('Près de', 'Akaikin\'ny')} ${nr.dataset.near}${f.pnote.trim() ? ` · ${f.pnote.trim()}` : ''}`; if (inp) inp.value = f.pnote; return; }
       if (e.target.closest('[data-cond]')) { e.preventDefault(); return import('./terms.js').then((m) => m.showConditions()); }
       const pick = (attr, key) => { const b = e.target.closest(`[data-${attr}]`); if (!b) return false; f[key] = b.dataset[attr]; shell(); return true; };
       if (pick('mode', 'mode') || pick('shoppaid', 'shopPaid') || pick('kind', 'kind') || pick('cat', 'cat') || pick('pay', 'pay') || pick('when', 'when')) return;
@@ -250,12 +289,13 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
       const dr = root.querySelector('[data-a=drop]').value.trim();
       if (dr.length < 2) return L2('Indiquez où livrer', 'Lazao hoe aiza no hanaterana');
       if (!f.drop || f.drop.label !== dr) f.drop = { ...(f.drop || {}), label: dr, typed: true };
-      if (f.drop.lat == null) return L2('Placez le point de livraison sur la carte', 'Apetraho eo amin\'ny sarintany ny toerana hanaterana');
+      if (f.dnote.trim().length < 3) return L2('Donnez un repère clair pour la livraison (grande société, magasin…)', 'Omeo marika mazava ho an\'ny fanaterana (orinasa, fivarotana…)');
       if (f.prov && (!f.city.trim() || !f.coop.trim())) return L2('Ville et coopérative', 'Tanàna sy koperativa');
     }
     if (f.step === 4) {
       if (f.desc.trim().length < 2) return f.mode === 'achat' ? L2('Dites ce que vous avez acheté', 'Lazao ny novidinao') : L2('Dites ce que contient le colis', 'Lazao ny ao anaty colis');
-      if (!f.cat) return L2('Choisissez la taille (S, M ou L)', 'Safidio ny habe (S, M na L)');
+      if (!f.cat) return L2('Choisissez la taille (S, M ou L) ou donnez les mesures', 'Safidio ny habe (S, M na L) na omeo ny refy');
+      const z = measures(); if (z?.cat === 'XL') return L2('Trop volumineux ou trop lourd pour un vélo ou une moto : contactez l\'agent', 'Lehibe loatra na mavesatra loatra : antsoy ny agent');
       if (f.mode !== 'achat' && f.pay !== 'none' && !(Number(f.value) > 0)) return L2('Indiquez la valeur à encaisser', 'Lazao ny vola raisina');
     }
     return null;
@@ -276,6 +316,7 @@ export async function sendWizard(root, { prefill = null, onDone, onCancel } = {}
         declared_value: achat ? (f.shopPaid === 'topay' ? amount : 0) : f.pay !== 'none' ? Number(f.value) || 0 : 0, value_paid: !achat && f.pay === 'mm',
         centre_drop: !achat && f.cat === 'L' && f.centreDrop ? true : undefined,
         description: desc.slice(0, 300), kind: achat ? 'achat' : f.kind, qty: f.qty, category: f.cat, fragile: f.fragile || undefined,
+        ...(measures()?.dims ? { size: { l: Number(f.dl.replace(',', '.')), w: Number(f.dw.replace(',', '.')), h: Number(f.dh.replace(',', '.')) } } : {}), ...(Number(String(f.kg).replace(',', '.')) > 0 ? { weight: Number(String(f.kg).replace(',', '.')) } : {}),
         external_ref: f.ref.trim() || undefined, when_note: whenNote,
         province: f.prov || undefined, dest_city: f.prov ? f.city.trim() : undefined, coop_name: f.prov ? f.coop.trim() : undefined,
       });

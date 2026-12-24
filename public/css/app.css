@@ -417,3 +417,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .g-btn { display: flex; justify-content: center; min-height: 44px; }
 .g-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; }
 .g-or::before, .g-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.fb-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; max-width: 360px; margin: 0 auto; height: 44px; border: 0; border-radius: 999px; background: #1877f2; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.fb-btn svg { width: 20px; height: 20px; }
+.fb-btn:hover { background: #166fe5; }

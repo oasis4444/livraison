@@ -191,7 +191,7 @@ function courierLoginView() {
   app.innerHTML = `<div class="auth courier-auth"><div class="auth-card">
     ${langSwitch()}
     <div class="auth-brand"><img src="/icon.svg" alt=""><div><b>Colis.mg <span style="color:var(--green)">Livreur</span></b><span class="muted small">${t('courier_space')}</span></div></div>
-    ${state.config?.google_client_id && role === 'client' ? `<div class="g-wrap"><div data-gbtn class="g-btn"></div><div class="g-or"><span>${state.lang === 'mg' ? 'na' : 'ou'}</span></div></div>` : ''}
+    ${(state.config?.google_client_id || state.config?.facebook_app_id) && role === 'client' ? `<div class="g-wrap">${state.config.google_client_id ? '<div data-gbtn class="g-btn"></div>' : ''}${state.config.facebook_app_id ? `<button type="button" class="fb-btn" data-fbbtn><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.5h-2.8V24C19.62 23.1 24 18.1 24 12.07"/></svg>${state.lang === 'mg' ? 'Hiditra amin\'ny Facebook' : 'Continuer avec Facebook'}</button>` : ''}<div class="g-or"><span>${state.lang === 'mg' ? 'na' : 'ou'}</span></div></div>` : ''}
     <form class="stack" data-form autocomplete="on">
       <label class="field"><span>${t('phone')}</span><input class="input" name="phone" type="tel" inputmode="tel" placeholder="034 12 345 67" required autocomplete="tel"></label>
       <label class="field"><span>${t('password')}</span><input class="input" name="password" type="password" required autocomplete="current-password"></label>
@@ -248,6 +248,7 @@ function authView(mode = 'login', role = 'client') {
     terms: () => import('./terms.js').then((m) => m.showConditions()),
   });
   if (state.config?.google_client_id && role === 'client') googleButton(app.querySelector('[data-gbtn]'));
+  app.querySelector('[data-fbbtn]')?.addEventListener('click', facebookLogin);
   if (mode === 'register') import('./terms.js').then(async (m) => { const c = await m.loadConditions(); const el = app.querySelector('[data-terms-sum]'); if (el) el.innerHTML = m.summaryHtml(c); }).catch(() => {});
   const form = app.querySelector('[data-form]');
   form.is_business?.addEventListener('change', (e) => app.querySelector('[data-company]').classList.toggle('hidden', !e.target.checked));
@@ -284,23 +285,36 @@ async function googleButton(el) {
   if (!el) return;
   try { await loadGsi(); } catch { el.innerHTML = ''; return; }
   if (!window.google?.accounts?.id || !document.body.contains(el)) return;
-  google.accounts.id.initialize({ client_id: state.config.google_client_id, callback: (r) => googleSignIn(r.credential), ux_mode: 'popup', auto_select: false });
+  google.accounts.id.initialize({ client_id: state.config.google_client_id, callback: (r) => socialSignIn('google', r.credential), ux_mode: 'popup', auto_select: false });
   google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: Math.min(360, el.clientWidth || 320), locale: state.lang === 'mg' ? 'fr' : 'fr' });
 }
-async function googleSignIn(credential, extra = {}) {
+// Facebook : SDK officiel, fenêtre de connexion Facebook, puis jeton vérifié par le serveur.
+let fbLoading = null;
+function loadFb() {
+  fbLoading ||= new Promise((ok, ko) => {
+    window.fbAsyncInit = () => { FB.init({ appId: state.config.facebook_app_id, cookie: false, xfbml: false, version: 'v19.0' }); ok(); };
+    const s = document.createElement('script'); s.src = 'https://connect.facebook.net/fr_FR/sdk.js'; s.async = true; s.onerror = ko; document.head.append(s);
+  });
+  return fbLoading;
+}
+async function facebookLogin() {
+  try { await loadFb(); } catch { return toast('Facebook est inaccessible pour le moment', 'err'); }
+  FB.login((r) => { if (r.authResponse?.accessToken) socialSignIn('facebook', r.authResponse.accessToken); }, { scope: 'public_profile,email' });
+}
+async function socialSignIn(provider, credential, extra = {}) {
   const mg = state.lang === 'mg';
   try {
-    const r = await api('POST', '/api/auth/google', { credential, lang: state.lang, ...extra });
-    if (r.need_phone) return googlePhone(credential, r);
+    const r = await api('POST', `/api/auth/${provider}`, { [provider === 'google' ? 'credential' : 'access_token']: credential, lang: state.lang, ...extra });
+    if (r.need_phone) return googlePhone(credential, r, provider);
     localStorage.setItem(tokenKeyFor(r.user.role), r.token);
     state.token = r.token;
     if (/^#(connexion|inscription)$/.test(location.hash)) history.replaceState(null, '', '/');
     toast(`Tonga soa, ${r.user.name} !`, 'ok');
     boot();
-  } catch (err) { toastErr(err); if (extra.phone) googlePhone(credential, extra); }
+  } catch (err) { toastErr(err); if (extra.phone) googlePhone(credential, extra, provider); }
 }
 // Dernière étape de l'inscription Google : numéro de téléphone + conditions.
-function googlePhone(credential, g) {
+function googlePhone(credential, g, provider = 'google') {
   const mg = state.lang === 'mg';
   app.innerHTML = `<div class="auth"><div class="auth-card">
     <div class="auth-brand"><img src="/icon.svg" alt=""><div><b>Colis<i class="brand-mg"><b>.</b>mg</i></b><span class="muted small">${mg ? 'Dingana farany' : 'Dernière étape'}</span></div></div>
@@ -309,7 +323,7 @@ function googlePhone(credential, g) {
     <form class="stack" data-gform>
       <label class="field"><span>${t('name')}</span><input class="input" name="name" required minlength="2" value="${esc(g.name || '')}"></label>
       <label class="field"><span>${t('phone')}</span><input class="input" name="phone" type="tel" inputmode="tel" placeholder="034 12 345 67" required autocomplete="tel" value="${esc(g.phone || '')}"></label>
-      ${g.email ? `<div class="small muted">Google : ${esc(g.email)}</div>` : ''}
+      ${g.email ? `<div class="small muted">${provider === 'facebook' ? 'Facebook' : 'Google'} : ${esc(g.email)}</div>` : ''}
       <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" name="accept_terms"> <span>${mg ? 'Novakiako ary ekeko ny' : 'J\'ai lu et j\'accepte les'} <a href="#" data-gterms>${mg ? 'fepetra sy ny saran\'ny fanaterana' : 'conditions de livraison et les tarifs'}</a> ${mg ? 'Colis.mg.' : 'de Colis.mg.'}</span></label>
       <button class="btn primary lg block" type="submit">${mg ? 'Hamorona ny kaontiko' : 'Créer mon compte'}</button>
       <button class="btn block" type="button" data-gback>${mg ? 'Hiverina' : 'Retour'}</button>
@@ -320,7 +334,7 @@ function googlePhone(credential, g) {
   f.onsubmit = (e) => {
     e.preventDefault();
     if (!f.accept_terms.checked) return toast(mg ? 'Asio marika ny « ekeko ny fepetra »' : 'Cochez « J\'ai lu et j\'accepte les conditions »', 'err');
-    googleSignIn(credential, { phone: f.phone.value.trim(), name: f.name.value.trim(), email: g.email, accept_terms: true });
+    socialSignIn(provider, credential, { phone: f.phone.value.trim(), name: f.name.value.trim(), email: g.email, accept_terms: true });
   };
 }
 
