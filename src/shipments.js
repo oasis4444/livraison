@@ -844,6 +844,39 @@ async function planLegs(ctx, env) {
   return json({ shipment: publicShipment(await loadShipment(env, s.id)) });
 }
 
+// Agent : modification rapide d'un colis en cours (horaires, adresses / repères, destinataire, contenu).
+async function quickEdit(ctx, env) {
+  const s = await loadShipment(env, ctx.params.id), b = ctx.body;
+  if (!OPEN.includes(s.status)) fail(409, 'closed', 'Colis déjà clôturé');
+  const set = {}, what = [];
+  const ms = (v, name) => (v == null || v === '' ? null : int(v, { min: 1e12, max: 4e12, name }));
+  const w = { pickup_from: ms(b.pickup_from, 'Récupération'), pickup_to: ms(b.pickup_to, 'Récupération'), deliver_from: ms(b.deliver_from, 'Livraison'), deliver_to: ms(b.deliver_to, 'Livraison') };
+  for (const [k, v] of Object.entries(w)) if (v != null && v !== s[k]) set[k] = v;
+  const P0 = set.pickup_from ?? s.pickup_from, P1 = set.pickup_to ?? s.pickup_to, D0 = set.deliver_from ?? s.deliver_from, D1 = set.deliver_to ?? s.deliver_to;
+  if ((P0 && P1 && P1 < P0) || (D0 && D1 && D1 < D0)) fail(400, 'invalid', 'Horaire : la fin du créneau doit être après le début');
+  if (P0 && D1 && D1 < P0) fail(400, 'invalid', 'La livraison doit être après la récupération');
+  if ('pickup_from' in set || 'pickup_to' in set) what.push('horaire de récupération');
+  if ('deliver_from' in set || 'deliver_to' in set) what.push('horaire de livraison');
+  const txt = (k, label, min, max) => { if (b[k] == null) return; const v = str(b[k], { min, max, name: label }); if (v !== s[k]) { set[k] = v; what.push(label.toLowerCase()); } };
+  if (['pending', 'assigned'].includes(s.status)) txt('pickup_addr', 'Adresse de récupération', 3, 300);
+  txt('drop_addr', 'Adresse de livraison', 3, 300);
+  txt('recipient_name', 'Nom du destinataire', 2, 80);
+  txt('description', 'Contenu', 0, 300);
+  if (b.recipient_phone != null) { const p = normalizePhone(b.recipient_phone); if (p !== s.recipient_phone) { set.recipient_phone = p; what.push('téléphone du destinataire'); } }
+  if (!what.length) return json({ shipment: publicShipment(s), changed: [] });
+  const keys = Object.keys(set);
+  await run(env, `UPDATE shipments SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...keys.map((k) => set[k]), s.id);
+  const f = await loadShipment(env, s.id);
+  await logEvent(env, f, 'edit', `Modifié par le centre : ${what.join(', ')}`, ctx.user);
+  await audit(env, ctx, 'shipment_quick_edit', { ref: s.ref, what });
+  const h = (x) => new Date(x + 3 * 3600e3).toISOString().replace(/^\d{4}-(\d\d)-(\d\d)T(\d\d:\d\d).*/, '$2/$1 $3'), hh = (x) => h(x).slice(-5);
+  const times = [what.includes('horaire de récupération') && f.pickup_from ? `récupération ${h(f.pickup_from)}–${hh(f.pickup_to)}` : '', what.includes('horaire de livraison') && f.deliver_from ? `livraison ${h(f.deliver_from)}–${hh(f.deliver_to)}` : ''].filter(Boolean).join(' · ');
+  await broadcast(env, f, `Colis ${f.ref} modifié`, times || what.join(', '));
+  const cs = [...new Set([f.courier_id, f.pickup_courier_id, f.delivery_courier_id].filter(Boolean))];
+  if (cs.length) await notify(env, cs, 'shipment', `✏️ ${f.ref} modifié par le centre`, times || what.join(', '));
+  return json({ shipment: publicShipment(f), changed: what });
+}
+
 // Admin : livreurs proposés pour la récupération et pour la livraison d'un colis
 // (trajet ou axe qui passe par là, distance GPS en direct, prochain départ, colis en cours).
 async function suggestCouriers(ctx, env) {
@@ -1921,6 +1954,7 @@ export function registerShipmentRoutes(route) {
   route('POST', '/api/shipments/:id/drop-centre', ['courier', 'admin'], dropAtCentre);
   route('POST', '/api/shipments/:id/take-centre', ['courier', 'admin'], takeFromCentre);
   route('POST', '/api/admin/shipments/:id/plan', ['admin'], planLegs);
+  route('POST', '/api/admin/shipments/:id/quick', ['admin'], quickEdit);
   route('GET', '/api/admin/shipments/:id/suggest', ['admin'], suggestCouriers);
   route('GET', '/api/admin/courier-stats', ['admin'], adminCourierStats);
   route('GET', '/api/admin/courier-stats/report', ['admin'], adminCourierReport);

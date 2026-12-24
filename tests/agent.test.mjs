@@ -84,3 +84,24 @@ test('rôle agent : poste de l\'agent oui, paramètres non ; mode automatique si
     drop_addr: 'Ankorondrano', drop_lat: B[0], drop_lng: B[1], description: 'livre', category: 'S' }, client);
   assert.equal(r.data.shipment.fee_estimate, false);
 });
+
+test('modification rapide par l\'agent : horaires, adresse de livraison, destinataire ; client et livreur prévenus', async () => {
+  db.exec("UPDATE settings SET value = '0' WHERE key = 'agent_mode'");
+  const c = await call('POST', '/api/shipments', { pickup_addr: 'Anosy', pickup_lat: A[0], pickup_lng: A[1], recipient_name: 'Hery', recipient_phone: '0341234567',
+    drop_addr: 'Ankorondrano', drop_lat: B[0], drop_lng: B[1], description: 'livre', category: 'S' }, client);
+  const id = c.data.shipment.id, P0 = Date.now() + 2 * 3600e3;
+  let r = await call('POST', `/api/admin/shipments/${id}/quick`, { pickup_from: P0, pickup_to: P0 + 3600e3, deliver_from: P0 + 2 * 3600e3, deliver_to: P0 + 3 * 3600e3,
+    drop_addr: 'Ankorondrano (en face Galaxy)', recipient_name: 'Hery R.', recipient_phone: '034 99 888 77' }, agent);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(r.data.changed, ['horaire de récupération', 'horaire de livraison', 'adresse de livraison', 'nom du destinataire', 'téléphone du destinataire']);
+  const s = r.data.shipment;
+  assert.equal(s.windows.pickup[0], P0); assert.equal(s.recipient.address, 'Ankorondrano (en face Galaxy)'); assert.equal(s.recipient.phone, '+261349988877');
+  // rien de changé : rien d'enregistré
+  r = await call('POST', `/api/admin/shipments/${id}/quick`, { drop_addr: 'Ankorondrano (en face Galaxy)' }, agent);
+  assert.deepEqual(r.data.changed, []);
+  // horaires incohérents refusés ; client non autorisé
+  assert.equal((await call('POST', `/api/admin/shipments/${id}/quick`, { deliver_from: P0 - 5 * 3600e3, deliver_to: P0 - 4 * 3600e3 }, agent)).status, 400);
+  assert.equal((await call('POST', `/api/admin/shipments/${id}/quick`, { drop_addr: 'Ailleurs' }, client)).status, 403);
+  const notes = db.prepare("SELECT title, body FROM notifications WHERE title LIKE '%modifié%' ORDER BY id DESC").all();
+  assert.ok(notes.some((n) => /récupération .* livraison/.test(n.body)));
+});

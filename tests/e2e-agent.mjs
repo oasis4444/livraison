@@ -139,8 +139,18 @@ try {
     await admin.screenshot({ path: 'tests/screens/67-agent-confirmer.png' });
     await admin.click('[data-aok]'); await admin.waitForSelector('text=Confirmé au client');
   });
+  await step('agent : tuile « À récupérer » cliquable, colis sur la carte, modification rapide', async () => {
+    while (await admin.locator('.modal-back').count()) { await admin.click('.modal-back >> nth=-1 >> [data-x]'); await admin.waitForTimeout(150); }
+    await admin.click('[data-ag-go=pick]'); await admin.waitForSelector('[data-ag-chip] >> text=À récupérer');
+    await admin.waitForSelector('[data-ag-pick] .ag-row'); await admin.click('[data-ag-pick] .ag-row');
+    await admin.waitForSelector('.ag-drawer [data-qf]');
+    await admin.fill('.ag-drawer [name=fee]', '5500'); await admin.fill('.ag-drawer [name=da]', 'Itaosy Andranonahoatra (à côté de Shop Liantsoa, portail vert, 2e maison)');
+    await admin.screenshot({ path: 'tests/screens/69-agent-modif-rapide.png' });
+    await admin.click('.ag-drawer [type=submit]'); await admin.waitForSelector('text=/Enregistré : .*prix.*adresse de livraison/');
+    await admin.click('.ag-drawer [data-ag-x]'); await admin.click('[data-ag-all]');
+  });
   await step('client : prix et horaires confirmés dans la discussion', async () => {
-    await client.waitForSelector('.wz-ok >> text=5 000', { timeout: 15000 });
+    await client.waitForSelector('.wz-ok >> text=/5 [05]00/', { timeout: 15000 });
     await client.waitForSelector('.wz-msg.them >> text=confirmé');
     await client.screenshot({ path: 'tests/screens/68-client-confirme.png', fullPage: true });
   });

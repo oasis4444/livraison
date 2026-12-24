@@ -163,6 +163,11 @@ function phoneBig(p, label = '') {
   return `<span class="ph-big">${label ? `<small>${esc(label)}</small>` : ''}<a class="ph-num" href="tel:${esc(p)}">📞 ${esc(phoneFmt(p))}</a>
     <a class="ph-b wa" href="${waLink(p)}" target="_blank" rel="noopener" title="WhatsApp">WhatsApp</a><a class="ph-b" href="sms:${esc(p)}" title="SMS">SMS</a></span>`;
 }
+// Lien Google Maps : itinéraire entre deux lieux, avec le point s'il est connu, sinon le texte (adresse + repère).
+const mapsUrl = (a, aTxt, b, bTxt) => {
+  const q = (pt, txt) => (pt ? pt.join(',') : encodeURIComponent(`${String(txt || '').replace(/[()]/g, ' ')}, Antananarivo`));
+  return `https://www.google.com/maps/dir/?api=1&origin=${q(a, aTxt)}&destination=${q(b, bTxt)}&travelmode=two-wheeler`;
+};
 // Discussion avec un client (service client) dans une fenêtre, depuis le poste de l'agent.
 function openThread(uid, name, phone) {
   const m = modal(`💬 ${esc(name || 'Client')}`, `<div class="stack">${phoneBig(phone)}<div data-th></div></div>`, { wide: true });
@@ -228,89 +233,194 @@ const agoTxt = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60e3
 const VIEWS = {
   // Poste de l'agent : tout ce qui demande une action, en temps réel, sur un seul écran.
   async agent() {
-    let last = null, first = true, aMap = null; const amk = {};
+    let last = null, first = true, aMap = null, focus = null, sel = null, data = null; const amk = {};
     main.innerHTML = head('Poste de l\'agent', '<span class="muted small" data-ag-upd></span>') + `
       <div class="ag-kpis" data-ag-k></div>
       <div class="ag-grid">
         <div class="stack">
-          <div class="panel ag-panel"><div class="ag-h"><h3>🆕 Commandes à confirmer</h3><span class="tiny muted">Fixez le prix et l'horaire avec le client, puis confirmez</span></div><div data-ag-new></div></div>
-          <div class="panel ag-panel"><div class="ag-h"><h3>💬 Messages à répondre</h3><a href="#support" class="small">Tout le service client ›</a></div><div data-ag-msg></div></div>
+          <div class="panel ag-panel" data-pan="new"><div class="ag-h"><h3>🆕 Commandes à confirmer</h3><span class="tiny muted">Fixez le prix et l'horaire avec le client, puis confirmez</span></div><div data-ag-new></div></div>
+          <div class="panel ag-panel" data-pan="msg"><div class="ag-h"><h3>💬 Messages à répondre</h3><a href="#support" class="small">Tout le service client ›</a></div><div data-ag-msg></div></div>
         </div>
         <div class="stack">
-          <div class="panel ag-panel" style="padding:0;overflow:hidden"><div data-ag-map style="height:330px"></div></div>
-          <div class="panel ag-panel"><div class="ag-h"><h3>🚲 Livreurs</h3><a href="#live" class="small">Carte en grand ›</a></div><div data-ag-cour></div></div>
+          <div class="panel ag-panel ag-mapbox" style="padding:0;overflow:hidden"><div data-ag-map style="height:360px"></div><div class="ag-mapchip hidden" data-ag-chip></div></div>
+          <div class="panel ag-panel" data-pan="cour"><div class="ag-h"><h3>🚲 Livreurs</h3><span class="tiny muted">Touchez un livreur pour voir ses colis</span></div><div data-ag-cour></div></div>
         </div>
       </div>
       <div class="ag-grid">
-        <div class="panel ag-panel"><div class="ag-h"><h3>📍 À récupérer</h3><span class="tiny muted">Confirmés, pas encore récupérés</span></div><div data-ag-pick></div></div>
-        <div class="panel ag-panel"><div class="ag-h"><h3>🛵 À livrer</h3><span class="tiny muted">Récupérés ou au centre</span></div><div data-ag-drop></div></div>
-      </div>`;
+        <div class="panel ag-panel" data-pan="pick"><div class="ag-h"><h3>📍 À récupérer</h3><span class="tiny muted">Touchez un colis pour le voir sur la carte et le modifier</span></div><div data-ag-pick></div></div>
+        <div class="panel ag-panel" data-pan="drop"><div class="ag-h"><h3>🛵 À livrer</h3><span class="tiny muted">Récupérés ou au centre</span></div><div data-ag-drop></div></div>
+      </div>
+      <aside class="ag-drawer hidden" data-ag-drawer></aside>`;
     aMap = makeMap($('[data-ag-map]'), { zoom: 12 }); liveMap = aMap;
-    const card = (x, now) => `<div class="ag-card${x.unread ? ' hot' : ''}">
+    const FOCUS = { new: 'À confirmer', msg: 'Messages à répondre', pick: 'À récupérer', drop: 'À livrer', cour: 'Livreurs' };
+    const where = (p) => (['picked_up'].includes(p.status) ? p.drop : p.pickup) || p.pickup || p.drop;
+    const card = (x, now) => `<div class="ag-card${x.unread ? ' hot' : ''}${sel === x.id ? ' sel' : ''}" data-ag-sel="${x.id}">
         <div class="row between"><b>${x.kind === 'achat' ? '🛍️ Achat' : x.kind === 'document' ? '📄 Document' : '📦 Colis'} · ${esc(x.ref)}</b><span class="tiny muted">${agoMin(x.created_at, now)}</span></div>
         <div class="ag-who"><div><small>Client (a commandé)</small><b>${esc(x.client || x.sender || '')}</b></div>${phoneBig(x.client_phone || x.sender_phone)}</div>
         ${x.client_phone && x.sender_phone && x.client_phone !== x.sender_phone ? `<div class="ag-who"><div><small>${x.kind === 'achat' ? 'Magasin (récupération)' : 'Contact à la récupération'}</small><b>${esc(x.sender || '')}</b></div>${phoneBig(x.sender_phone)}</div>` : ''}
         <div class="ag-who"><div><small>Destinataire</small><b>${esc(x.recipient || '')}</b></div>${phoneBig(x.recipient_phone)}</div>
         <div class="small">🟢 ${esc(x.pickup_addr)}<br>🟠 ${esc(x.drop_addr)}${x.distance_km != null ? ` <span class="muted">· ${String(x.distance_km).replace('.', ',')} km</span>` : ''}
-          · <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${x.pickup ? x.pickup.join(',') : encodeURIComponent(x.pickup_addr + ', Antananarivo')}&destination=${x.drop ? x.drop.join(',') : encodeURIComponent(String(x.drop_addr).replace(/[()]/g, ' ') + ', Antananarivo')}&travelmode=two-wheeler">🧭 trajet sur Google Maps</a></div>
+          · <a target="_blank" rel="noopener" href="${mapsUrl(x.pickup, x.pickup_addr, x.drop, x.drop_addr)}">🧭 trajet sur Google Maps</a></div>
         ${x.description ? `<div class="small muted">${esc(x.description)}</div>` : ''}
         <div class="row between wrap" style="gap:8px"><span class="small">${x.agent ? 'Estimation' : 'À valider'} : <b>${ar(x.fee)}</b>${x.value ? ` · à encaisser ${ar(x.value)}` : ''}${x.agent ? '' : ` · <span style="color:var(--orange)">${esc(x.review)}</span>`}</span>
           <span class="row" style="gap:6px"><button class="btn sm" data-ag-chat="${x.sender_id}" data-n="${esc(x.client || x.sender || '')}" data-p="${esc(x.client_phone || x.sender_phone || '')}">💬 Discuter${x.unread ? ` <span class="cnt">${x.unread}</span>` : ''}</button><button class="btn sm primary" data-ag-open="${x.id}">✅ Confirmer prix et horaire</button></span></div></div>`;
-    const prow = (p, now) => `<button class="ag-row${p.late ? ' late' : ''}" data-ag-open="${p.id}"><div class="grow"><b>${esc(p.ref)}</b> <span class="tiny muted">${esc(p.step_label)}</span>${p.late ? ` <span class="tiny" style="color:var(--red)">⚠ ${esc(p.late)}</span>` : ''}
-        <div class="small">${esc(p.sender || '')} <a href="tel:${esc(p.sender_phone || '')}" onclick="event.stopPropagation()">${esc(phoneFmt(p.sender_phone) || '')}</a> → ${esc(p.recipient || '')} <a href="tel:${esc(p.recipient_phone || '')}" onclick="event.stopPropagation()">${esc(phoneFmt(p.recipient_phone) || '')}</a></div>
-        <div class="tiny muted">${esc((p.step === 'picked_up' || p.step === 'at_centre' || p.step === 'to_centre' ? p.drop_addr : p.pickup_addr) || '')}${p.windows ? ` · 🕘 ${time((['pending', 'assigned'].includes(p.status) ? p.windows.pickup : p.windows.delivery)[0])}–${time((['pending', 'assigned'].includes(p.status) ? p.windows.pickup : p.windows.delivery)[1])}` : ''}</div></div>
-        <span class="small" style="text-align:right">${p.courier ? `🚲 ${esc(p.courier.split(' ')[0])}` : '<span style="color:var(--orange)">sans livreur</span>'}</span></button>`;
+    const win = (p) => { const w = p.windows && (['pending', 'assigned'].includes(p.status) ? p.windows.pickup : p.windows.delivery); return w?.[0] ? ` · 🕘 ${time(w[0])}–${time(w[1])}` : ''; };
+    const prow = (p) => `<button class="ag-row${p.late ? ' late' : ''}${sel === p.id ? ' sel' : ''}" data-ag-sel="${p.id}"><div class="grow"><b>${esc(p.ref)}</b> <span class="tiny muted">${esc(p.step_label)}</span>${p.late ? ` <span class="tiny" style="color:var(--red)">⚠ ${esc(p.late)}</span>` : ''}
+        <div class="small">${esc(p.sender || '')} <a class="ph-inline" href="tel:${esc(p.sender_phone || '')}">${esc(phoneFmt(p.sender_phone) || '')}</a> → ${esc(p.recipient || '')} <a class="ph-inline" href="tel:${esc(p.recipient_phone || '')}">${esc(phoneFmt(p.recipient_phone) || '')}</a></div>
+        <div class="tiny muted">${esc((p.status === 'picked_up' ? p.drop_addr : p.pickup_addr) || '')}${win(p)}</div></div>
+        <span class="small" style="text-align:right">${p.courier ? `🚲 ${esc(p.courier.split(' ')[0])}` : '<span style="color:var(--orange)">sans livreur</span>'}<br><span class="tiny ag-edit">✏️ modifier</span></span></button>`;
+    // Carte : colis et livreurs selon le filtre choisi ; chaque point est cliquable.
+    const drawMap = (now) => {
+      if (!aMap || !data) return;
+      const { newOnes, toPick, toDrop, couriers, live } = data, keep = new Set(), pts = [];
+      const show = (k) => !focus || focus === k || (focus === 'msg' && k === 'new');
+      const put = (id, at, col, ref, pid) => {
+        keep.add(id); pts.push(at);
+        const m = upsertMarker(aMap, amk, id, at, icons.dot(col, sel === pid ? ref : ''), { refreshIcon: true, zIndexOffset: sel === pid ? 2000 : 0 });
+        if (m && !m._ag) { m._ag = true; m.on('click', () => openQuick(Number(m._pid))); }
+        if (m) { m._pid = pid; m.bindTooltip(esc(ref)); }
+      };
+      if (show('new')) for (const y of newOnes) if (y.pickup) put('n' + y.id, y.pickup, '#c2410c', y.ref, y.id);
+      if (show('pick')) for (const p of toPick) if (p.pickup) put('p' + p.id, p.pickup, '#1a6fa3', p.ref, p.id);
+      if (show('drop')) for (const p of toDrop) { const at = p.drop || p.pickup; if (at) put('d' + p.id, at, '#16a34a', p.ref, p.id); }
+      for (const c2 of couriers) {
+        if (c2.lat == null || (focus && focus !== 'cour' && !(sel && live.some((p) => p.id === sel && [p.courier_id, p.pickup_courier_id, p.delivery_courier_id].includes(c2.id)))) ) continue;
+        if (!c2.available && !live.some((p) => p.courier_id === c2.id)) continue;
+        const stale = now - (c2.last_seen || 0) > 2 * 60e3;
+        keep.add('c' + c2.id); if (focus === 'cour') pts.push([c2.lat, c2.lng]);
+        const m = upsertMarker(aMap, amk, 'c' + c2.id, [c2.lat, c2.lng], icons.bike(stale ? 'stale' : '', c2.name.split(' ')[0], c2.vehicle), { refreshIcon: true, zIndexOffset: 1000 });
+        if (m && !m._ag) { m._ag = true; m.on('click', () => courierPanel(Number(m._cid))); }
+        if (m) { m._cid = c2.id; m.bindTooltip(`<b>${esc(c2.name)}</b> · 📞 ${esc(phoneFmt(c2.phone))}<br>${stale ? '⚠ dernière position ' + agoMin(c2.last_seen, now) : 'en direct'}`); }
+      }
+      pruneMarkers(amk, keep);
+      const chip = $('[data-ag-chip]');
+      chip.classList.toggle('hidden', !focus);
+      chip.innerHTML = focus ? `Affiché : <b>${FOCUS[focus]}</b> <button data-ag-all>✕ Tout afficher</button>` : '';
+      return pts;
+    };
+    const fit = (pts) => { if (aMap && pts?.length) try { aMap.fitBounds(pts, { padding: [40, 40], maxZoom: 15 }); } catch {} };
+    const render = (now) => {
+      const { newOnes, unread, toPick, toDrop, couriers, live } = data;
+      $('[data-ag-k]').innerHTML = [
+        ['new', '🆕', 'À confirmer', newOnes.length, newOnes.length ? 'warn' : ''], ['msg', '💬', 'Messages à répondre', unread.length, unread.length ? 'warn' : ''],
+        ['pick', '📍', 'À récupérer', toPick.length, toPick.some((p) => p.late) ? 'bad' : ''], ['drop', '🛵', 'À livrer', toDrop.length, toDrop.some((p) => p.late) ? 'bad' : ''],
+        ['cour', '🚲', 'Livreurs en service', `${couriers.filter((c2) => c2.online).length}/${couriers.length}`, ''],
+      ].map(([k, ic, l, v, cls]) => `<button class="ag-k ${cls}${focus === k ? ' on' : ''}" data-ag-go="${k}"><span>${ic}</span><div><b>${v}</b><small>${l}</small></div></button>`).join('');
+      $('[data-ag-new]').innerHTML = newOnes.length ? newOnes.map((x) => card(x, now)).join('') : '<p class="muted small">Aucune commande en attente. ✔</p>';
+      $('[data-ag-msg]').innerHTML = unread.length ? unread.slice(0, 15).map((x) => `<button class="ag-row" data-ag-chat="${x.user_id}" data-n="${esc(x.name)}" data-p="${esc(x.phone || '')}">
+          <div class="grow"><b>${x.role === 'courier' ? '🚲' : '👤'} ${esc(x.name)}</b> <a href="tel:${esc(x.phone)}" class="ph-inline">📞 ${esc(phoneFmt(x.phone))}</a><div class="small muted ag-ex">${esc(x.last)}</div></div>
+          <span class="tiny muted">${agoMin(x.last_at, now)}</span><span class="cnt">${x.unread}</span></button>`).join('') : '<p class="muted small">Tout est répondu. ✔</p>';
+      $('[data-ag-cour]').innerHTML = couriers.length ? couriers.map((c2) => {
+        const mine = live.filter((p) => [p.courier_id, p.pickup_courier_id, p.delivery_courier_id].includes(c2.id)).length;
+        const seen = c2.last_seen ? agoMin(c2.last_seen, now) : 'jamais';
+        return `<div class="ag-cour" data-ag-cour="${c2.id}"><span class="ag-st ${c2.online ? 'on' : c2.available ? 'stale' : ''}"></span><div class="grow"><b>${vehIcon(c2.vehicle)} ${esc(c2.name)}</b>
+          <div class="tiny muted">${c2.online ? 'En service' : c2.available ? `⚠ GPS perdu · vu ${seen}` : `Hors service · vu ${seen}`}${c2.run ? ` · 🚀 → ${esc(c2.run.to)}` : ''} · ${mine} colis</div></div>
+          <a class="btn sm" href="tel:${esc(c2.phone)}">📞 ${esc(phoneFmt(c2.phone))}</a></div>`;
+      }).join('') : '<p class="muted small">Aucun livreur.</p>';
+      $('[data-ag-pick]').innerHTML = toPick.length ? toPick.map(prow).join('') : '<p class="muted small">Rien à récupérer.</p>';
+      $('[data-ag-drop]').innerHTML = toDrop.length ? toDrop.map(prow).join('') : '<p class="muted small">Rien à livrer.</p>';
+      main.querySelectorAll('[data-pan]').forEach((el) => el.classList.toggle('dim', !!focus && focus !== el.dataset.pan && !(focus === 'msg' && el.dataset.pan === 'new')));
+      const pts = drawMap(now);
+      if (!aMap._fitted && pts?.length) { aMap._fitted = true; fit(pts); }
+    };
     const load = async () => {
       const [a, sp, ops] = await Promise.all([api('GET', '/api/admin/agent'), api('GET', '/api/admin/support').catch(() => ({ threads: [] })), api('GET', '/api/admin/ops')]);
       if (!$('[data-ag-k]')) return;
       const now = a.server_time;
-      const newOnes = a.to_confirm, unread = sp.threads.filter((x) => x.unread > 0 && !x.last_from_centre);
       const live = ops.parcels.filter((p) => ['pending', 'assigned', 'picked_up'].includes(p.status) && !p.review);
-      const toPick = live.filter((p) => ['pending', 'assigned'].includes(p.status)), toDrop = live.filter((p) => p.status === 'picked_up');
-      const on = ops.couriers.filter((c2) => c2.online);
-      // Son à l'arrivée d'une nouvelle commande ou d'un nouveau message.
-      const sig = { n: newOnes.map((x) => x.id).join(','), m: unread.map((x) => `${x.user_id}:${x.last_at}`).join(',') };
-      if (!first && last && ((sig.n && sig.n !== last.n && newOnes.some((x) => !last.n.split(',').includes(String(x.id)))) || (sig.m && sig.m !== last.m))) { try { beep('msg'); } catch {} }
+      data = { newOnes: a.to_confirm, unread: sp.threads.filter((x) => x.unread > 0 && !x.last_from_centre), live,
+        toPick: live.filter((p) => ['pending', 'assigned'].includes(p.status)), toDrop: live.filter((p) => p.status === 'picked_up'), couriers: ops.couriers, now };
+      const sig = { n: data.newOnes.map((x) => x.id).join(','), m: data.unread.map((x) => `${x.user_id}:${x.last_at}`).join(',') };
+      if (!first && last && ((sig.n && sig.n !== last.n && data.newOnes.some((x) => !last.n.split(',').includes(String(x.id)))) || (sig.m && sig.m !== last.m))) { try { beep('msg'); } catch {} }
       last = sig; first = false;
       $('[data-ag-upd]').textContent = `mis à jour ${time(now)}`;
-      $('[data-ag-k]').innerHTML = [
-        ['🆕', 'À confirmer', newOnes.length, newOnes.length ? 'warn' : ''], ['💬', 'Messages à répondre', unread.length, unread.length ? 'warn' : ''],
-        ['📍', 'À récupérer', toPick.length, toPick.some((p) => p.late) ? 'bad' : ''], ['🛵', 'À livrer', toDrop.length, toDrop.some((p) => p.late) ? 'bad' : ''],
-        ['🚲', 'Livreurs en service', `${on.length}/${ops.couriers.length}`, ''],
-      ].map(([ic, l, v, cls]) => `<div class="ag-k ${cls}"><span>${ic}</span><div><b>${v}</b><small>${l}</small></div></div>`).join('');
-      $('[data-ag-new]').innerHTML = newOnes.length ? newOnes.map((x) => card(x, now)).join('') : '<p class="muted small">Aucune commande en attente. ✔</p>';
-      $('[data-ag-msg]').innerHTML = unread.length ? unread.slice(0, 15).map((x) => `<button class="ag-row" data-ag-chat="${x.user_id}" data-n="${esc(x.name)}" data-p="${esc(x.phone || '')}">
-          <div class="grow"><b>${x.role === 'courier' ? '🚲' : '👤'} ${esc(x.name)}</b> <a href="tel:${esc(x.phone)}" class="ph-inline" onclick="event.stopPropagation()">📞 ${esc(phoneFmt(x.phone))}</a><div class="small muted ag-ex">${esc(x.last)}</div></div>
-          <span class="tiny muted">${agoMin(x.last_at, now)}</span><span class="cnt">${x.unread}</span></button>`).join('') : '<p class="muted small">Tout est répondu. ✔</p>';
-      $('[data-ag-cour]').innerHTML = ops.couriers.length ? ops.couriers.map((c2) => {
-        const mine = live.filter((p) => [p.courier_id, p.pickup_courier_id, p.delivery_courier_id].includes(c2.id)).length;
-        const seen = c2.last_seen ? agoMin(c2.last_seen, now) : 'jamais';
-        return `<div class="ag-cour"><span class="ag-st ${c2.online ? 'on' : c2.available ? 'stale' : ''}"></span><div class="grow"><b>${vehIcon(c2.vehicle)} ${esc(c2.name)}</b>
-          <div class="tiny muted">${c2.online ? 'En service' : c2.available ? `⚠ GPS perdu · vu ${seen}` : `Hors service · vu ${seen}`}${c2.run ? ` · 🚀 → ${esc(c2.run.to)}` : ''} · ${mine} colis</div></div>
-          <a class="btn sm" href="tel:${esc(c2.phone)}">📞 ${esc(phoneFmt(c2.phone))}</a></div>`;
-      }).join('') : '<p class="muted small">Aucun livreur.</p>';
-      $('[data-ag-pick]').innerHTML = toPick.length ? toPick.map((p) => prow(p, now)).join('') : '<p class="muted small">Rien à récupérer.</p>';
-      $('[data-ag-drop]').innerHTML = toDrop.length ? toDrop.map((p) => prow(p, now)).join('') : '<p class="muted small">Rien à livrer.</p>';
-      if (aMap) {
-        const keep = new Set(), pts = [];
-        for (const c2 of ops.couriers) {
-          if (c2.lat == null || (!c2.available && !live.some((p) => p.courier_id === c2.id))) continue;
-          const stale = now - (c2.last_seen || 0) > 2 * 60e3;
-          keep.add('c' + c2.id); pts.push([c2.lat, c2.lng]);
-          upsertMarker(aMap, amk, 'c' + c2.id, [c2.lat, c2.lng], icons.bike(stale ? 'stale' : '', c2.name.split(' ')[0], c2.vehicle), { refreshIcon: true, zIndexOffset: 1000 })
-            ?.bindTooltip(`<b>${esc(c2.name)}</b> · 📞 ${esc(phoneFmt(c2.phone))}<br>${stale ? '⚠ dernière position ' + agoMin(c2.last_seen, now) : 'en direct'}`);
-        }
-        for (const x of [...newOnes.filter((y) => y.pickup).map((y) => ({ id: 'n' + y.id, at: y.pickup, ref: y.ref, col: '#c2410c' })), ...toPick.filter((p) => p.pickup).map((p) => ({ id: 'p' + p.id, at: p.pickup, ref: p.ref, col: '#1a6fa3' }))]) {
-          keep.add(x.id); pts.push(x.at);
-          upsertMarker(aMap, amk, x.id, x.at, icons.dot(x.col, x.ref), { refreshIcon: true });
-        }
-        pruneMarkers(amk, keep);
-        if (!aMap._fitted && pts.length) { aMap._fitted = true; try { aMap.fitBounds(pts, { padding: [30, 30], maxZoom: 14 }); } catch {} }
+      render(now);
+    };
+    // Filtre par tuile : la liste concernée en avant, la carte ne montre que ces colis (ou les livreurs).
+    const setFocus = (k) => {
+      focus = focus === k ? null : k;
+      render(data.now);
+      if (focus) {
+        const pts = drawMap(data.now); fit(pts);
+        main.querySelector(`[data-pan="${focus === 'msg' ? 'msg' : focus}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     };
+    // Panneau « livreur » : ses colis en cours, cliquables.
+    const courierPanel = (cid) => {
+      const c2 = data.couriers.find((x) => x.id === cid); if (!c2) return;
+      const mine = data.live.filter((p) => [p.courier_id, p.pickup_courier_id, p.delivery_courier_id].includes(cid));
+      sel = null; openDrawer(`<div class="row between"><h3 style="margin:0">${vehIcon(c2.vehicle)} ${esc(c2.name)}</h3><button class="btn sm" data-ag-x>✕</button></div>
+        ${phoneBig(c2.phone)}
+        <div class="small muted">${c2.online ? '🟢 En service' : c2.available ? `⚠ GPS perdu · vu ${agoMin(c2.last_seen, data.now)}` : `Hors service · vu ${c2.last_seen ? agoMin(c2.last_seen, data.now) : 'jamais'}`}${c2.run ? ` · 🚀 en tournée → ${esc(c2.run.to)}` : ''}</div>
+        <b>${mine.length} colis en cours</b>${mine.map(prow).join('') || '<p class="muted small">Aucun.</p>'}`);
+      if (aMap && c2.lat != null) aMap.setView([c2.lat, c2.lng], 15);
+    };
+    const drawer = () => $('[data-ag-drawer]');
+    const openDrawer = (html) => { const d = drawer(); d.innerHTML = html; d.classList.remove('hidden'); };
+    const closeDrawer = () => { drawer().classList.add('hidden'); sel = null; render(data.now); };
+    // Modification rapide d'un colis : livreurs, prix, horaires, adresses et destinataire, sans quitter le poste.
+    const openQuick = async (id) => {
+      const x = data.newOnes.find((y) => y.id === id);
+      sel = id; render(data.now);
+      const p = data.live.find((y) => y.id === id) || x, at = p && (x ? x.pickup : where(p));
+      if (aMap && at) { aMap.setView(at, 16); }
+      if (x) return main.querySelector(`[data-ag-sel="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      openDrawer('<p class="muted small">Chargement…</p>');
+      let s, g;
+      try { [{ shipment: s }, g] = await Promise.all([api('GET', `/api/shipments/${id}`), api('GET', `/api/admin/shipments/${id}/suggest`).catch(() => null)]); } catch (e) { return toastErr(e); }
+      if (sel !== id) return;
+      const pad = (n) => String(n).padStart(2, '0'), loc = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+      const canPick = ['pending', 'assigned'].includes(s.status), canDel = canPick || ['to_centre', 'at_centre'].includes(s.step) || (s.status === 'picked_up' && s.relay);
+      const opts = (arr, cur) => `<option value="">— choisir —</option>${(arr || []).map((c2) => `<option value="${c2.id}" ${String(cur) === String(c2.id) ? 'selected' : ''}>${c2.online ? '🟢' : '⚪'} ${esc(c2.name)}${c2.dist_km != null ? ` · ${String(c2.dist_km).replace('.', ',')} km` : ''}${c2.run?.passes ? ' · passe par là' : ''} · ${c2.load} colis</option>`).join('')}`;
+      openDrawer(`<div class="row between"><div><h3 style="margin:0">✏️ ${esc(s.ref)}</h3><div class="tiny muted">${esc(s.step_label || s.status)}${s.late ? ` · <span style="color:var(--red)">⚠ ${esc(s.late)}</span>` : ''}</div></div><button class="btn sm" data-ag-x>✕</button></div>
+        <div class="ag-contacts" style="grid-template-columns:1fr"><div><small>Expéditeur · ${esc(s.sender.name || '')}</small>${phoneBig(s.sender.phone)}</div><div><small>Destinataire · ${esc(s.recipient.name || '')}</small>${phoneBig(s.recipient.phone)}</div>
+          ${s.courier?.phone ? `<div><small>Livreur · ${esc(s.courier.name || '')}</small>${phoneBig(s.courier.phone)}</div>` : ''}</div>
+        <a class="small" target="_blank" rel="noopener" href="${mapsUrl(s.sender.lat != null ? [s.sender.lat, s.sender.lng] : null, s.sender.address, s.recipient.lat != null ? [s.recipient.lat, s.recipient.lng] : null, s.recipient.address)}">🧭 Trajet sur Google Maps</a>
+        <form class="stack" data-qf>
+          ${g && (canPick || canDel) ? `<div class="row" style="gap:8px">${canPick ? `<label class="field grow"><span>🟢 Livreur récupération</span><select class="input" name="pick">${opts(g.pickup, g.current.pickup)}</select></label>` : ''}
+            ${canDel ? `<label class="field grow"><span>🟠 Livreur livraison</span><select class="input" name="del">${opts(g.delivery, g.current.delivery)}</select></label>` : ''}</div>` : ''}
+          <label class="field"><span>Prix de la livraison (Ar)</span><input class="input" name="fee" inputmode="numeric" value="${s.fee}"></label>
+          ${canPick ? `<div class="row" style="gap:8px"><label class="field grow"><span>Récupération : de</span><input class="input" type="datetime-local" name="p0" value="${loc(s.windows?.pickup?.[0])}"></label><label class="field grow"><span>à</span><input class="input" type="datetime-local" name="p1" value="${loc(s.windows?.pickup?.[1])}"></label></div>` : ''}
+          <div class="row" style="gap:8px"><label class="field grow"><span>Livraison : de</span><input class="input" type="datetime-local" name="d0" value="${loc(s.windows?.delivery?.[0])}"></label><label class="field grow"><span>à</span><input class="input" type="datetime-local" name="d1" value="${loc(s.windows?.delivery?.[1])}"></label></div>
+          ${canPick ? `<label class="field"><span>Adresse / repère de récupération</span><input class="input" name="pa" value="${esc(s.sender.address || '')}"></label>` : ''}
+          <label class="field"><span>Adresse / repère de livraison</span><input class="input" name="da" value="${esc(s.recipient.address || '')}"></label>
+          <div class="row" style="gap:8px"><label class="field grow"><span>Destinataire</span><input class="input" name="rn" value="${esc(s.recipient.name || '')}"></label><label class="field grow"><span>Téléphone</span><input class="input" name="rp" type="tel" value="${esc(phoneFmt(s.recipient.phone) || '')}"></label></div>
+          <button class="btn primary block" type="submit">💾 Enregistrer les modifications</button>
+          <button class="btn block" type="button" data-ag-full>Ouvrir la fiche complète</button>
+        </form>`);
+      const f = drawer().querySelector('[data-qf]');
+      const v = (n) => f.elements[n]?.value?.trim() ?? null, ms = (n) => (v(n) ? new Date(v(n)).getTime() : null);
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+        try {
+          const done = [];
+          const pick = v('pick'), del = v('del');
+          if ((canPick && pick && String(pick) !== String(g?.current.pickup || '')) || (canDel && del && String(del) !== String(g?.current.delivery || ''))) {
+            await api('POST', `/api/admin/shipments/${id}/plan`, { pickup_courier_id: canPick ? Number(pick || g.current.pickup) || undefined : undefined, delivery_courier_id: Number(del || g?.current.delivery) || undefined });
+            done.push('livreurs');
+          }
+          const fee = Number(String(v('fee')).replace(/\D/g, ''));
+          if (fee && fee !== s.fee) { await api('POST', `/api/shipments/${id}/fee`, { fee }); done.push('prix'); }
+          const body = { deliver_from: ms('d0'), deliver_to: ms('d1'), drop_addr: v('da'), recipient_name: v('rn'), recipient_phone: v('rp') };
+          if (canPick) Object.assign(body, { pickup_from: ms('p0'), pickup_to: ms('p1'), pickup_addr: v('pa') });
+          const r = await api('POST', `/api/admin/shipments/${id}/quick`, body);
+          done.push(...r.changed);
+          toast(done.length ? `Enregistré : ${done.join(', ')}` : 'Aucun changement', 'ok');
+          await load(); openQuick(id);
+        } catch (err) { btn.disabled = false; toastErr(err); }
+      };
+      drawer().querySelector('[data-ag-full]').onclick = () => parcelDetail(id);
+    };
     main.onclick = (e) => {
+      if (e.target.closest('a')) return;
+      const go = e.target.closest('[data-ag-go]'); if (go) return setFocus(go.dataset.agGo);
+      if (e.target.closest('[data-ag-all]')) { focus = null; render(data.now); return fit(drawMap(data.now)); }
+      if (e.target.closest('[data-ag-x]')) return closeDrawer();
       const ch = e.target.closest('[data-ag-chat]'); if (ch) { e.preventDefault(); return openThread(Number(ch.dataset.agChat), ch.dataset.n, ch.dataset.p); }
-      const op = e.target.closest('[data-ag-open]'); if (op && !e.target.closest('a')) return parcelDetail(Number(op.dataset.agOpen));
+      const op = e.target.closest('[data-ag-open]'); if (op) return parcelDetail(Number(op.dataset.agOpen));
+      const cr = e.target.closest('[data-ag-cour]'); if (cr) return courierPanel(Number(cr.dataset.agCour));
+      const sl = e.target.closest('[data-ag-sel]'); if (sl) return openQuick(Number(sl.dataset.agSel));
     };
     liveTimer = every(8000, () => load().catch(() => {}));
   },
