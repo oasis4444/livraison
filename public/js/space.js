@@ -149,12 +149,12 @@ function liveCard(s) {
     <div class="sp-lc-t"><span class="sp-ref">${esc(s.ref)}</span>${mine ? `<span class="sp-tag in">${L2('À recevoir', 'Ho raisina')}</span>` : ''}<span class="sp-pill ${s.late ? 'bad' : ''}">${esc(stepLabel(s.step))}</span></div>
     <div class="sp-route"><div><i class="g"></i>${esc((s.sender.address || '').split(',')[0])}</div><div><i class="o"></i>${esc((s.recipient.address || '').split(',')[0])}</div></div>
     <div class="sp-bar"><i style="width:${progress(s)}%"></i></div>
-    <div class="sp-lc-b"><span>${esc(winTxt(s).replace(/[🕘🏁]\s?/gu, '') || (s.late ? s.late : ''))}</span><b>${ar(s.amount_to_collect)}</b></div></button>`;
+    <div class="sp-lc-b"><span>${esc(winTxt(s).replace(/[🕘🏁]\s?/gu, '') || (s.late ? s.late : ''))}</span><b>${s.fee_estimate ? '~ ' : ''}${ar(s.amount_to_collect)}</b></div></button>`;
 }
 function row(s) {
   return `<button class="sp-row" data-ship="${s.id}" data-ext="${esc(s.external_ref || s.ref)}"><span class="sp-st ${TONE[s.status] || (s.late ? 'bad' : 'go')}"></span>
     <div class="grow"><b>${esc(s.recipient.name || L2('Destinataire', 'Mpandray'))} <span class="sp-ref">${esc(s.ref)}</span></b><small>${esc((s.recipient.address || '').split(',').slice(0, 2).join(','))}${s.kind ? ` · ${esc(KIND[s.kind]?.[state.lang === 'mg' ? 1 : 0] || '')}` : ''}${s.category ? ` · ${esc(s.category)}` : ''}</small></div>
-    <div class="sp-row-r"><span class="sp-pill sm ${TONE[s.status] || ''}">${esc(stepLabel(s.step))}</span><small>${dt(s.created_at)}</small></div><b class="sp-amt">${ar(s.amount_to_collect)}</b></button>`;
+    <div class="sp-row-r"><span class="sp-pill sm ${TONE[s.status] || ''}">${esc(stepLabel(s.step))}</span><small>${dt(s.created_at)}</small></div><b class="sp-amt">${s.fee_estimate ? '~ ' : ''}${ar(s.amount_to_collect)}</b></button>`;
 }
 function wireList() { main.querySelectorAll('[data-ship]').forEach((b) => (b.onclick = () => go('track', { id: b.dataset.ship }))); }
 
@@ -208,8 +208,9 @@ async function trackPage(id) {
           </div>
           <div class="sp-money">
             ${s.value ? `<div><span>${L2('Marchandise', 'Entana')}${s.payment?.value_paid ? ` (${L2('déjà payée', 'efa voaloa')})` : ''}</span><span>${ar(s.value)}</span></div>` : ''}
-            ${(s.fee_detail || [[L2('Frais de livraison', 'Saran-dalana'), s.fee]]).map(([l, a]) => `<div><span>${esc(l)}</span><span>${ar(a)}</span></div>`).join('')}
-            <div class="tot"><span>${L2('À encaisser auprès du destinataire', 'Raisina amin\'ny mpandray')}</span><b>${ar(s.amount_to_collect)}</b></div>
+            ${s.fee_estimate ? `<div><span>${L2('Frais de livraison', 'Saran-dalana')} ${s.fee_estimate ? `<span class="sp-est">${L2('estimatif', 'tombana')}</span>` : ''}</span><span>~ ${ar(s.fee)}</span></div><small>${L2('Prix estimatif : l\'agent vous confirme le prix et l\'horaire dans la discussion.', 'Vidiny tombana : hamafisin\'ny agent ao amin\'ny resaka ny vidiny sy ny ora.')}</small>`
+              : (s.fee_detail || [[L2('Frais de livraison', 'Saran-dalana'), s.fee]]).map(([l, a]) => `<div><span>${esc(l)}</span><span>${ar(a)}</span></div>`).join('')}
+            <div class="tot"><span>${L2('À encaisser auprès du destinataire', 'Raisina amin\'ny mpandray')}${s.fee_estimate ? ` <span class="sp-est">${L2('estimatif', 'tombana')}</span>` : ''}</span><b>${s.fee_estimate ? '~ ' : ''}${ar(s.amount_to_collect)}</b></div>
             ${s.payment?.fee_at_pickup ? `<small>${L2('Frais payés au livreur à la récupération', 'Saran-dalana aloa rehefa haka')} : ${ar(s.payment.fee_at_pickup)}</small>` : ''}
           </div>
           ${s.delivery_pin && ['pending', 'assigned', 'picked_up'].includes(s.status) && mine === 'sender' ? `<div class="sp-pin"><small>${L2('Code PIN du destinataire', 'Kaody PIN an\'ny mpandray')}</small><b>${esc(s.delivery_pin)}</b></div>` : ''}

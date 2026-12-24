@@ -53,7 +53,7 @@ export function fullHtml(c) {
       ${zones.map(([n, km, fee, name], i) => `<tr><td>${name || (km == null ? 'Périphérie' : `Zone ${n}`)}</td><td>${km == null ? `plus de ${zones[i - 1][1]} km` : i ? `de ${zones[i - 1][1]} à ${km} km` : `jusqu'à ${km} km`}</td><td>${ar(fee)}${km == null ? ' ou sur devis' : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p>Frais de livraison : ${ar(c.default_fee)} (selon l'axe).</p>`}
     ${c.far ? `<p><b>Périphérie :</b> une livraison à plus de ${c.far.periph_km} km du centre Colis.mg (Ambohidratrimo, Ivato, Talatamaty…) coûte au moins ${ar(c.far.periph_fee)} (ou le tarif de sa zone éloignée / très éloignée vue depuis le centre), quelle que soit la distance du trajet.</p>
     <p><b>Récupération éloignée :</b> si le lieu de récupération est à plus de ${c.far.far1_km} km du centre Colis.mg, la récupération coûte ${ar(c.far.far1_fee)} ; à plus de ${c.far.far2_km} km, ${ar(c.far.far2_fee)}.</p>` : ''}
-    <p>La distance est calculée automatiquement par l'application. Le montant total est toujours affiché avant la validation de l'envoi.</p>
+    <p><b>Prix estimatifs.</b> Les tarifs ci-dessus sont indicatifs. Pour chaque demande, un agent Colis.mg confirme avec vous le prix définitif et les horaires de récupération et de livraison, avant le passage du livreur.</p>
     <h3>Article 3 — Catégories de taille et de poids</h3>
     <p>Chaque colis est classé dans une catégorie. On retient la plus élevée des deux : celle du poids ou celle de la taille.</p>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Catégorie</th><th>Exemples</th><th>Limites</th><th>Supplément</th><th>Récupération</th></tr></thead><tbody>

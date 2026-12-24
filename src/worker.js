@@ -68,12 +68,13 @@ async function authenticate(req, env) {
   return row;
 }
 
-const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, email: u.email || null, role: u.role, status: u.status, lang: u.lang, is_business: !!u.is_business, company: u.company,
+const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, email: u.email || null, has_password: !!u.pass_hash, google: !!u.google_sub, role: u.role, status: u.status, lang: u.lang, is_business: !!u.is_business, company: u.company,
   ...(u.role === 'admin' ? { staff: u.perms || 'admin', perms: staffPerms(u) } : {}) });
 
 // ---------------------------------------------------------------- équipe de l'administration : rôles
 // perms vide = administrateur complet. Sinon, un rôle donne accès à certaines rubriques ; le serveur le vérifie à chaque demande.
 export const STAFF_ROLES = {
+  agent: { label: 'Agent (commandes)', perms: ['agent', 'ops', 'live', 'parcels', 'couriers', 'clients', 'support', 'complaints'] },
   operateur: { label: 'Opérateur', perms: ['ops', 'live', 'parcels', 'deliveries', 'couriers', 'axes', 'clients', 'support', 'complaints', 'reports', 'creport'] },
   caisse: { label: 'Caisse', perms: ['ops', 'parcels', 'cash', 'creport', 'payments', 'reports'] },
   service: { label: 'Service client', perms: ['ops', 'live', 'parcels', 'clients', 'support', 'complaints'] },
@@ -86,6 +87,7 @@ const STAFF_RULES = [
   [/^DELETE \/api\/admin\/couriers\/\d+$/, 'system'],
   [/^\S+ \/api\/admin\/(cash|vendors|transactions)|\/settle$|\/payment$/, 'cash'],
   [/^GET \/api\/admin\/support\/unread$/, null],
+  [/^GET \/api\/admin\/agent$/, ['agent', 'ops']],
   [/^\S+ \/api\/admin\/support/, 'support'],
   [/^\S+ \/api\/admin\/complaints/, 'complaints'],
   [/^\S+ \/api\/admin\/(axes|trips)|\/axes$|\/trips$/, 'axes'],
@@ -154,12 +156,56 @@ async function register(ctx, env) {
   return json({ token: await createSession(env, user), user: publicUser(user) }, 201);
 }
 
+// ---------------------------------------------------------------- connexion avec Google
+// Le site reçoit de Google un jeton signé (Google Identity Services) ; il est vérifié auprès de Google
+// (destinataire = notre identifiant client, e-mail vérifié, pas expiré). Nouveau compte : on demande ensuite
+// le téléphone (c'est l'identifiant Colis.mg) ; pas de mot de passe, à ajouter plus tard dans le profil.
+let googleCol = false;
+async function ensureGoogleColumn(env) {
+  if (googleCol) return;
+  try { await run(env, 'ALTER TABLE users ADD COLUMN google_sub TEXT'); } catch (e) { if (!/duplicate column/i.test(String(e?.message || e))) throw e; }
+  await run(env, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_sub)');
+  googleCol = true;
+}
+async function verifyGoogle(env, credential, clientId) {
+  const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+  const g = r.ok ? await r.json() : null;
+  if (!g || g.aud !== clientId || !['accounts.google.com', 'https://accounts.google.com'].includes(g.iss) || Number(g.exp) * 1000 < now()
+    || !(g.email_verified === true || g.email_verified === 'true') || !g.sub) fail(401, 'google_invalid', 'Connexion Google refusée, réessayez');
+  return g;
+}
+async function googleAuth(ctx, env) {
+  const b = ctx.body, st = await settings(env);
+  if (!st.google_client_id) fail(503, 'google_off', 'La connexion avec Google n\'est pas encore activée');
+  const g = await verifyGoogle(env, str(b.credential, { min: 20, max: 5000, name: 'Jeton Google' }), st.google_client_id);
+  await ensureGoogleColumn(env); await ensureEmailColumn(env);
+  let user = await one(env, 'SELECT * FROM users WHERE google_sub = ?', g.sub);
+  if (!user) {
+    // Première fois : il faut le numéro de téléphone (et l'acceptation des conditions) avant de créer le compte.
+    if (!b.phone) return json({ need_phone: true, name: g.name || '', email: g.email || '' });
+    const phone = normalizePhone(b.phone);
+    if (await one(env, 'SELECT id FROM users WHERE phone = ?', phone)) fail(409, 'phone_taken', 'Ce numéro a déjà un compte : connectez-vous avec le numéro et le mot de passe');
+    if (![true, 1, '1', 'true'].includes(b.accept_terms)) fail(400, 'terms_required', 'Cochez « J\'ai lu et j\'accepte les conditions de livraison et les tarifs »');
+    const name = str(b.name || g.name || '', { min: 2, max: 80, name: 'Nom' });
+    const res = await run(env, `INSERT INTO users (phone, name, role, pass_hash, pass_salt, status, lang, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+      phone, name, 'client', '', randomHex(16), 'active', b.lang === 'mg' ? 'mg' : 'fr', now());
+    await run(env, 'UPDATE users SET google_sub = ?, email = ?, terms_version = ?, terms_at = ? WHERE id = ?', g.sub, String(g.email || '').toLowerCase() || null, st.terms_version || null, now(), res.meta.last_row_id);
+    user = await one(env, 'SELECT * FROM users WHERE id = ?', res.meta.last_row_id);
+    ctx.user = user; await audit(env, ctx, 'register', { role: 'client', via: 'google', terms: st.terms_version || null });
+    return json({ token: await createSession(env, user), user: publicUser(user) }, 201);
+  }
+  if (user.status === 'suspended') fail(403, 'suspended', 'Compte suspendu. Contactez le support.');
+  ctx.user = user; await audit(env, ctx, 'login', { via: 'google' });
+  return json({ token: await createSession(env, user), user: publicUser(user) });
+}
+
 async function login(ctx, env) {
   const phone = normalizePhone(ctx.body.phone);
   const password = str(ctx.body.password, { min: 1, max: 128, name: 'Mot de passe' });
   const user = await one(env, 'SELECT * FROM users WHERE phone = ?', phone);
   if (!user) fail(401, 'bad_credentials', 'Numéro ou mot de passe incorrect');
   if (user.locked_until && user.locked_until > now()) fail(429, 'locked', 'Trop de tentatives. Réessayez dans 15 minutes.');
+  if (!user.pass_hash) fail(401, 'google_only', 'Ce compte se connecte avec Google (bouton « Continuer avec Google »). Vous pouvez ajouter un mot de passe dans votre profil.');
   const hash = await hashPassword(password, user.pass_salt, iterations(env));
   if (!safeEqual(hash, user.pass_hash)) {
     const n = user.failed_logins + 1;
@@ -207,8 +253,10 @@ async function updateMe(ctx, env) {
     const phone = normalizePhone(b.phone);
     if (phone !== u.phone) {
       if (u.role === 'courier') fail(403, 'forbidden', 'Demandez à l\'administration Colis.mg de changer votre numéro');
-      const cur = await hashPassword(str(b.password, { min: 1, name: 'Mot de passe actuel' }), u.pass_salt, iterations(env));
-      if (!safeEqual(cur, u.pass_hash)) fail(403, 'bad_credentials', 'Mot de passe actuel incorrect');
+      if (u.pass_hash) {
+        const cur = await hashPassword(str(b.password, { min: 1, name: 'Mot de passe actuel' }), u.pass_salt, iterations(env));
+        if (!safeEqual(cur, u.pass_hash)) fail(403, 'bad_credentials', 'Mot de passe actuel incorrect');
+      }
       if (await one(env, 'SELECT id FROM users WHERE phone = ? AND id != ?', phone, u.id)) fail(409, 'phone_taken', 'Ce numéro est déjà utilisé par un autre compte');
       await run(env, 'UPDATE users SET phone = ? WHERE id = ?', phone, u.id);
       await audit(env, ctx, 'phone_change', { from: u.phone, to: phone });
@@ -217,8 +265,10 @@ async function updateMe(ctx, env) {
   if (b.email !== undefined) { await ensureEmailColumn(env); await run(env, 'UPDATE users SET email = ? WHERE id = ?', emailOf(b.email), u.id); }
   if (b.payout && u.role === 'client') await setPayoutAccount(env, u.id, b.payout);
   if (b.new_password) {
-    const cur = await hashPassword(str(b.password, { min: 1, name: 'Mot de passe actuel' }), u.pass_salt, iterations(env));
-    if (!safeEqual(cur, u.pass_hash)) fail(403, 'bad_credentials', 'Mot de passe actuel incorrect');
+    if (u.pass_hash) { // compte Google sans mot de passe : il en ajoute un, sans « mot de passe actuel »
+      const cur = await hashPassword(str(b.password, { min: 1, name: 'Mot de passe actuel' }), u.pass_salt, iterations(env));
+      if (!safeEqual(cur, u.pass_hash)) fail(403, 'bad_credentials', 'Mot de passe actuel incorrect');
+    }
     const salt = randomHex(16);
     await run(env, 'UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?',
       await hashPassword(str(b.new_password, { min: 6, max: 128, name: 'Nouveau mot de passe (6 caractères min.)' }), salt, iterations(env)), salt, u.id);
@@ -238,7 +288,7 @@ async function publicConfig(ctx, env) {
   const s = await settings(env);
   const zones = await all(env, 'SELECT id, name, center_lat, center_lng, radius_km FROM zones WHERE active = 1');
   return json({
-    platform_name: s.platform_name, support_phone: s.support_phone || '038 51 201 42', min_price: Number(s.min_price),
+    platform_name: s.platform_name, google_client_id: s.google_client_id || null, support_phone: s.support_phone || '038 51 201 42', min_price: Number(s.min_price),
     commission_mode: s.commission_mode, payment_numbers: { mvola: s.mvola_number, orange_money: s.orange_money_number, airtel_money: s.airtel_money_number },
     zones,
   });
@@ -1056,7 +1106,7 @@ async function adminPayment(ctx, env) {
 
 // Réglages « périphérie / récupération éloignée » (migration 0022) créés au besoin, pour pouvoir les modifier dans l'admin.
 async function ensureFarSettings(env) {
-  await run(env, "INSERT OR IGNORE INTO settings (key, value) VALUES ('periph_km', '8'), ('pickup_far1_km', '8'), ('pickup_far1_fee', '1000'), ('pickup_far2_km', '12'), ('pickup_far2_fee', '2000'), ('zone4_km', '15'), ('zone5_km', '25'), ('zone5_fee', '8000'), ('zone6_fee', '10000')");
+  await run(env, "INSERT OR IGNORE INTO settings (key, value) VALUES ('periph_km', '8'), ('pickup_far1_km', '8'), ('pickup_far1_fee', '1000'), ('pickup_far2_km', '12'), ('pickup_far2_fee', '2000'), ('zone4_km', '15'), ('zone5_km', '25'), ('zone5_fee', '8000'), ('zone6_fee', '10000'), ('google_client_id', '')");
 }
 async function adminSettingsGet(ctx, env) {
   await ensureFarSettings(env);
@@ -1082,11 +1132,12 @@ async function adminSettingsPut(ctx, env) {
     if (k === 'commission_mode' && !['percent', 'subscription'].includes(val)) fail(400, 'invalid', 'Mode de commission invalide');
     if (k === 'courier_can_edit_fee') val = val === '1' || val === 'true' ? '1' : '0';
     if (k === 'commission_percent' && Number(val) > 50) fail(400, 'invalid', 'Commission maximum 50 %');
-    if (['delivery_photo_required', 'relay_enabled', 'scan_required', 'sms_enabled', 'zones_enabled', 'xl_enabled'].includes(k)) val = val === '1' || val === 'true' ? '1' : '0';
+    if (['delivery_photo_required', 'relay_enabled', 'scan_required', 'sms_enabled', 'zones_enabled', 'xl_enabled', 'agent_mode'].includes(k)) val = val === '1' || val === 'true' ? '1' : '0';
     if (['sms_gateway_url', 'public_url'].includes(k) && val && !/^https:\/\//.test(val)) fail(400, 'invalid', 'Adresse invalide (https://…)');
     if (k === 'turn_url' && val && !val.split(/[\s,]+/).every((x) => /^turns?:/.test(x))) fail(400, 'invalid', 'Relais invalide (turn:… ou turns:…)');
     if (k === 'return_fee_percent' && Number(val) > 100) fail(400, 'invalid', 'Pourcentage maximum 100');
     if (k === 'dispatch_mode' && !['admin', 'auto'].includes(val)) fail(400, 'invalid', 'Mode de répartition invalide');
+    if (k === 'google_client_id' && val && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(val)) fail(400, 'invalid', 'Identifiant Google invalide (…apps.googleusercontent.com)');
     if (['am_start', 'am_end', 'pm_start', 'pm_end'].includes(k) && !validHHMM(val)) fail(400, 'invalid', `Heure invalide pour ${k} (format 08:00)`);
     stmts.push(q(env, 'UPDATE settings SET value = ? WHERE key = ?', val, k));
     // Nouvelle adresse du centre : sa position GPS sera recherchée de nouveau (relais).
@@ -1557,6 +1608,7 @@ route('GET', '/api/health', null, async (ctx, env) => json({ ok: true, version: 
 route('GET', '/api/config', null, publicConfig);
 route('POST', '/api/auth/register', null, register);
 route('POST', '/api/auth/login', null, login);
+route('POST', '/api/auth/google', null, googleAuth);
 route('POST', '/api/auth/logout', ANY, logout);
 route('GET', '/api/me', ANY, me);
 route('POST', '/api/terms/accept', ['client'], acceptTerms);

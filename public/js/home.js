@@ -260,9 +260,9 @@ function calculator(app, c) {
     res.innerHTML = `<span class="h-muted">${L2('Calcul…', 'Kajiana…')}</span>`;
     try {
       const r = await api('POST', '/api/estimate', { pickup_lat: pts.p.lat, pickup_lng: pts.p.lng, drop_lat: pts.d.lat, drop_lng: pts.d.lng, category: cat });
-      res.innerHTML = `<div class="h-res-top"><span>${r.distance_km != null ? `${String(Math.round(r.distance_km * 10) / 10).replace('.', ',')} km${r.zone ? ` · ${esc(r.zone)}` : ''}` : ''}</span><b>${r.review === 'devis' ? L2('Sur devis', 'Devis') : ar(r.fee)}</b></div>
+      res.innerHTML = `<div class="h-res-top"><span>${r.distance_km != null ? `${String(Math.round(r.distance_km * 10) / 10).replace('.', ',')} km${r.zone ? ` · ${esc(r.zone)}` : ''}` : ''}</span><b>${r.review === 'devis' ? L2('Sur devis', 'Devis') : '~ ' + ar(r.fee)}</b></div>
         ${(r.lines || []).map(([l, a]) => `<div class="h-res-l"><span>${esc(l)}</span><span>${ar(a)}</span></div>`).join('')}
-        <small class="h-muted">${r.review === 'devis' ? L2(`XL : le centre vous envoie un devis, à partir de ${ar(c?.options?.xl_min || 15000)}.`, `XL : ny centre no mandefa devis, manomboka ${ar(c?.options?.xl_min || 15000)}.`) : L2('Estimation : le prix définitif s\'affiche à la création de l\'envoi.', 'Tombana : hiseho ny vidiny farany rehefa mamorona ny fandefasana.')}</small>`;
+        <small class="h-muted">${r.review === 'devis' ? L2(`XL : le centre vous envoie un devis, à partir de ${ar(c?.options?.xl_min || 15000)}.`, `XL : ny centre no mandefa devis, manomboka ${ar(c?.options?.xl_min || 15000)}.`) : L2('Prix estimatif : notre agent vous confirme le prix et l\'horaire selon le trajet réel.', 'Vidiny tombana : hamafisin\'ny agent-nay ny vidiny sy ny ora arakaraka ny lalana.')}</small>`;
     } catch (e) { res.innerHTML = `<span class="h-muted">${esc(e.message)}</span>`; }
   };
   box.querySelectorAll('[data-addr]').forEach((inp) => {

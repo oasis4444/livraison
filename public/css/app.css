@@ -412,3 +412,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .pw-wrap > .input { width: 100%; padding-right: 46px; }
 .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; background: transparent; cursor: pointer; border-radius: 8px; line-height: 0; color: var(--muted, #64748b); display: grid; place-items: center; }
 .pw-eye:hover, .pw-eye:focus-visible, .pw-eye[aria-pressed=true] { color: var(--primary, #1d6fb8); background: rgba(0,0,0,.05); }
+/* Connexion avec Google */
+.g-wrap { display: grid; gap: 12px; margin-bottom: 14px; }
+.g-btn { display: flex; justify-content: center; min-height: 44px; }
+.g-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; }
+.g-or::before, .g-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }

@@ -653,22 +653,22 @@ export async function profileForm() {
     <button class="btn block" data-paysave>${t('save')}</button>` : ''}
     <label class="field"><span>${t('language')}</span><div class="seg"><button data-l="fr" class="${state.lang === 'fr' ? 'on' : ''}">Français</button><button data-l="mg" class="${state.lang === 'mg' ? 'on' : ''}">Malagasy</button></div></label>
     <button class="btn block" data-terms>${state.lang === 'mg' ? 'Fepetra sy saran\'ny fanaterana' : 'Conditions et tarifs'}</button>
-    <h3 style="margin-top:18px">${t('change_password')}</h3>
-    <input class="input" type="password" placeholder="${t('current_password')}" data-cur autocomplete="current-password">
+    <h3 style="margin-top:18px">${u.has_password === false ? (mg ? 'Hanampy tenimiafina' : 'Ajouter un mot de passe') : t('change_password')}</h3>
+    ${u.has_password === false ? `<p class="tiny muted" style="margin:0">${mg ? 'Miditra amin\'ny Google ianao. Raha manampy tenimiafina dia afaka miditra amin\'ny laharana sy tenimiafina koa.' : 'Vous vous connectez avec Google. Avec un mot de passe, vous pourrez aussi vous connecter avec votre numéro.'}</p>` : `<input class="input" type="password" placeholder="${t('current_password')}" data-cur autocomplete="current-password">`}
     <input class="input" type="password" placeholder="${t('new_password')}" data-new autocomplete="new-password">
     <button class="btn primary block" data-pw>${t('save')}</button>
     <button class="btn danger block" data-out>${t('logout')}</button>
   </div>`);
   m.el.querySelectorAll('[data-l]').forEach((b) => (b.onclick = async () => { setLang(b.dataset.l); await api('PATCH', '/api/me', { lang: state.lang }).catch(() => {}); location.reload(); }));
   m.el.querySelector('[data-pw]').onclick = async () => {
-    try { await api('PATCH', '/api/me', { password: m.el.querySelector('[data-cur]').value, new_password: m.el.querySelector('[data-new]').value }); toast('OK', 'ok'); m.close(); } catch (e) { toastErr(e); }
+    try { await api('PATCH', '/api/me', { password: m.el.querySelector('[data-cur]')?.value, new_password: m.el.querySelector('[data-new]').value }); if (u.has_password === false) u.has_password = true; toast('OK', 'ok'); m.close(); } catch (e) { toastErr(e); }
   };
   m.el.querySelector('[data-out]').onclick = () => logout();
   m.el.querySelector('[data-terms]').onclick = () => import('./terms.js').then((x) => x.showConditions());
   // Nom et numéro : le mot de passe actuel n'est demandé que si le numéro change.
   const ph = m.el.querySelector('[data-phone]'), ipw = m.el.querySelector('[data-infopw]');
   const digits = (v) => String(v || '').replace(/\D/g, '').replace(/^261/, '0');
-  if (ph) ph.oninput = () => ipw.classList.toggle('hidden', digits(ph.value) === digits(u.phone));
+  if (ph) ph.oninput = () => ipw.classList.toggle('hidden', u.has_password === false || digits(ph.value) === digits(u.phone));
   const ib = m.el.querySelector('[data-info]');
   if (ib) ib.onclick = async () => {
     const name = m.el.querySelector('[data-name]').value.trim(), changed = digits(ph.value) !== digits(u.phone);

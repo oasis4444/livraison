@@ -49,6 +49,31 @@ const LEAFLET_STUB = `
 const browser = await chromium.launch();
 const errors = [];
 const watch = (p, name) => { p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`)); p.on('console', (m) => m.type() === 'error' && !/Failed to load resource|ERR_FAILED/.test(m.text()) && errors.push(`${name} console: ${m.text()}`)); };
+
+// Nouvel envoi en 5 étapes : lieu (GPS) → précision carte → destinataire (point placé sur la carte) → colis → agent.
+async function sendNew(p, o = {}) {
+  await p.waitForSelector('.wz-body [data-a=pickup]');
+  if (!o.keepPickup) { await p.click('[data-gps]'); await p.waitForFunction(() => document.querySelector('[data-a=pickup]').value.length > 3); }
+  if (o.shot1) await p.screenshot({ path: o.shot1 });
+  await p.click('[data-next]'); await p.waitForSelector('[data-plabel]'); await p.waitForTimeout(300);
+  if (o.shot2) await p.screenshot({ path: o.shot2 });
+  await p.click('[data-next]'); await p.waitForSelector('[data-k=rname]');
+  await p.fill('[data-k=rname]', o.rname || 'Koto'); await p.fill('[data-k=rphone]', o.rphone || '034 77 777 77');
+  if (o.drop !== false) { await p.fill('[data-a=drop]', o.drop || 'Behoririka'); await p.waitForSelector('[data-s=drop] button'); await p.click('[data-s=drop] button >> nth=0'); await p.waitForTimeout(200); }
+  if (o.prov) { await p.click('.wz-toggle:has([data-k=prov])'); await p.fill('[data-k=city]', o.prov.city); await p.fill('[data-k=coop]', o.prov.coop); }
+  if (o.shot3) await p.screenshot({ path: o.shot3 });
+  await p.click('[data-next]');
+  try { await p.waitForSelector('[data-k=desc]', { timeout: 8000 }); } catch { await p.screenshot({ path: 'tests/screens/_debug-step3.png' }); throw new Error('étape 3 : ' + (await p.locator('.toast').allTextContents()).join(' | ')); }
+  if (o.check) await o.check(p);
+  if (o.kind) await p.click(`[data-kind=${o.kind}]`);
+  await p.fill('[data-k=desc]', o.desc || 'Chaussures'); await p.click(`[data-cat=${o.cat || 'S'}]`);
+  if (o.pay) { await p.click(`[data-pay=${o.pay}]`); await p.fill('[data-k=value]', String(o.value)); }
+  if (o.shot4) await p.screenshot({ path: o.shot4, fullPage: true });
+  await p.click('[data-ok]'); await p.waitForSelector('.wz-sent');
+  await p.waitForSelector('.wz-pinrow b');
+  if (o.shot5) { await p.waitForTimeout(600); await p.screenshot({ path: o.shot5, fullPage: true }); }
+  return (await p.textContent('.wz-sent h2')).split('·').pop().trim();
+}
 const step = async (name, fn) => { process.stdout.write(`• ${name} … `); await fn(); console.log('ok'); };
 async function ctx(geo, vw = { width: 400, height: 860 }) {
   const c = await browser.newContext({ viewport: vw, ...(geo ? { geolocation: geo, permissions: ["geolocation"] } : {}), locale: "fr-FR" });
@@ -154,40 +179,20 @@ try {
     if (await client.locator('[data-t=sched]').count()) throw new Error('le client ne doit pas voir les heures & axes');
   });
   await step('client (expéditeur) : envoie un colis depuis l\'application', async () => {
-    // nouvel envoi en 4 étapes : trajet → colis → paiement → confirmation
-    await client.click('.sp-tab [data-nav=new]'); await client.waitForSelector('.wz-body [data-a=pickup]');
-    await client.click('[data-gps]'); await client.waitForFunction(() => document.querySelector('[data-a=pickup]').value.length > 3);
-    await client.fill('[data-k=rname]', 'Koto'); await client.fill('[data-k=rphone]', '034 77 777 77');
-    await client.fill('[data-a=drop]', 'Behoririka'); await client.click('[data-s=drop] button >> nth=0');
-    await client.screenshot({ path: 'tests/screens/23-envoi-1-trajet.png' });
-    await client.click('[data-next]');
-    // contenu et taille obligatoires
-    await client.click('[data-next]'); await client.waitForSelector('text=Dites ce que contient le colis');
-    await client.fill('[data-k=desc]', 'Chaussures');
-    await client.click('[data-next]'); await client.waitForSelector('text=Choisissez la taille du colis');
-    await client.click('[data-kind=colis]'); await client.click('[data-cat=M]'); await client.waitForSelector('[data-price] b >> text=Ar');
-    await client.fill('[data-k=kg]', '1,2');
-    await client.screenshot({ path: 'tests/screens/24-envoi-2-colis.png' });
-    await client.click('[data-next]');
-    await client.click('[data-next]'); await client.waitForSelector('text=Indiquez la valeur de la marchandise');
-    await client.fill('[data-k=value]', '12000');
-    await client.screenshot({ path: 'tests/screens/24b-envoi-3-paiement.png' });
-    await client.click('[data-next]'); await client.waitForSelector('.wz-total >> text=Catégorie M');
-    if (!/Chaussures/.test(await client.textContent('.wz-sum'))) throw new Error('résumé');
-    await client.screenshot({ path: 'tests/screens/24c-envoi-4-confirmation.png' });
-    await client.click('[data-ok]'); await client.waitForSelector('.wz-pin');
-    await client.screenshot({ path: 'tests/screens/24d-envoi-fait.png' });
+    // nouvel envoi en 5 étapes : lieu → précision → destinataire → colis → agent
+    await client.click('.sp-tab [data-nav=new]');
+    await sendNew(client, { rname: 'Koto', rphone: '034 77 777 77', drop: 'Behoririka', desc: 'Chaussures', cat: 'M', pay: 'cash', value: 12000,
+      shot1: 'tests/screens/23-envoi-1-lieu.png', shot2: 'tests/screens/23b-envoi-2-precision.png', shot3: 'tests/screens/23c-envoi-3-destinataire.png',
+      shot4: 'tests/screens/24-envoi-4-colis.png', shot5: 'tests/screens/24d-envoi-5-agent.png',
+      check: async (p) => { await p.click('[data-ok]'); await p.waitForSelector('text=Dites ce que contient le colis'); } });
   });
   await step('lien « Alefa » depuis le logiciel de vente : formulaire prérempli', async () => {
     await client.goto(BASE + '/envoyer?ref=L-77&nom=Koto&tel=0347777777&adresse=Behoririka&valeur=15000&desc=Sac');
     await client.waitForSelector('text=Commande reçue du logiciel de vente');
-    await client.waitForSelector('[data-s=drop] button');
-    await client.click('[data-s=drop] button >> nth=0');
     await client.waitForFunction(() => document.querySelector('[data-a=pickup]').value.length > 3);
     await client.screenshot({ path: 'tests/screens/32-lien-alefa.png' });
-    await client.click('[data-next]'); await client.click('[data-cat=S]'); await client.click('[data-next]');
-    if ((await client.inputValue('[data-k=value]')) !== '15000') throw new Error('valeur préremplie');
-    await client.click('[data-next]'); await client.click('[data-ok]'); await client.waitForSelector('.wz-pin');
+    await sendNew(client, { keepPickup: true, rname: 'Koto', rphone: '0347777777', drop: 'Behoririka', desc: 'Sac', cat: 'S',
+      check: async (p) => { if ((await p.inputValue('[data-k=value]')) !== '15000') throw new Error('valeur préremplie'); } });
     await client.click('.sp-tab [data-nav=home]'); await client.waitForSelector('.sp-hero'); await stuck(client, '.sp-top');
   });
   await step('import Excel/CSV : une ligne = un colis', async () => {
@@ -379,14 +384,8 @@ try {
     await d.waitForSelector('.sp-side'); await d.waitForSelector('.sp-kpi'); await d.waitForTimeout(300);
     await d.screenshot({ path: 'tests/screens/50-espace-accueil.png', fullPage: true });
     await d.click('.sp-side [data-nav=new]'); await d.waitForFunction(() => document.querySelector('[data-a=pickup]')?.value.length > 3);
-    await d.fill('[data-k=rname]', 'Hery'); await d.fill('[data-k=rphone]', '034 22 222 22');
-    await d.fill('[data-a=drop]', 'Ivandry'); await d.click('[data-s=drop] button >> nth=0');
-    await d.waitForFunction(() => /par la route/.test(document.querySelector('[data-route]')?.textContent || '')); // itinéraire par les rues affiché
-    await d.screenshot({ path: 'tests/screens/51-espace-envoi-1.png' });
-    await d.click('[data-next]'); await d.fill('[data-k=desc]', 'Robe'); await d.click('[data-cat=S]'); await d.waitForSelector('[data-price] b');
-    await d.screenshot({ path: 'tests/screens/52-espace-envoi-2.png', fullPage: true });
-    await d.click('[data-next]'); await d.fill('[data-k=value]', '35000'); await d.click('[data-next]'); await d.waitForSelector('.wz-total');
-    await d.screenshot({ path: 'tests/screens/53-espace-envoi-4.png', fullPage: true });
+    await sendNew(d, { keepPickup: true, rname: 'Hery', rphone: '034 22 222 22', drop: 'Ivandry', desc: 'Robe', cat: 'S', pay: 'cash', value: 35000,
+      shot1: 'tests/screens/51-espace-envoi-1.png', shot2: 'tests/screens/51b-espace-envoi-2.png', shot3: 'tests/screens/52-espace-envoi-3.png', shot4: 'tests/screens/53-espace-envoi-4.png', shot5: 'tests/screens/53b-espace-envoi-5.png' });
     await d.click('.sp-side [data-nav=parcels]'); await d.click('.sp-filters [data-f=sent]'); await d.waitForSelector('.sp-row');
     await d.screenshot({ path: 'tests/screens/54-espace-mes-colis.png' });
     await d.click('.sp-row >> nth=0'); await d.waitForSelector('[data-tl] li'); await d.waitForTimeout(300);

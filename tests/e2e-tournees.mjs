@@ -40,6 +40,31 @@ const LEAFLET_STUB = `
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }); // micro simulé pour les appels
 const errors = [];
 const watch = (p, name) => { p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`)); p.on('console', (m) => m.type() === 'error' && !/Failed to load resource|ERR_FAILED/.test(m.text()) && errors.push(`${name} console: ${m.text()}`)); };
+
+// Nouvel envoi en 5 étapes : lieu (GPS) → précision carte → destinataire (point placé sur la carte) → colis → agent.
+async function sendNew(p, o = {}) {
+  await p.waitForSelector('.wz-body [data-a=pickup]');
+  if (!o.keepPickup) { await p.click('[data-gps]'); await p.waitForFunction(() => document.querySelector('[data-a=pickup]').value.length > 3); }
+  if (o.shot1) await p.screenshot({ path: o.shot1 });
+  await p.click('[data-next]'); await p.waitForSelector('[data-plabel]'); await p.waitForTimeout(300);
+  if (o.shot2) await p.screenshot({ path: o.shot2 });
+  await p.click('[data-next]'); await p.waitForSelector('[data-k=rname]');
+  await p.fill('[data-k=rname]', o.rname || 'Koto'); await p.fill('[data-k=rphone]', o.rphone || '034 77 777 77');
+  if (o.drop !== false) { await p.fill('[data-a=drop]', o.drop || 'Behoririka'); await p.waitForSelector('[data-s=drop] button'); await p.click('[data-s=drop] button >> nth=0'); await p.waitForTimeout(200); }
+  if (o.prov) { await p.click('.wz-toggle:has([data-k=prov])'); await p.fill('[data-k=city]', o.prov.city); await p.fill('[data-k=coop]', o.prov.coop); }
+  if (o.shot3) await p.screenshot({ path: o.shot3 });
+  await p.click('[data-next]');
+  try { await p.waitForSelector('[data-k=desc]', { timeout: 8000 }); } catch { await p.screenshot({ path: 'tests/screens/_debug-step3.png' }); throw new Error('étape 3 : ' + JSON.stringify(await p.evaluate(() => ({ L: !!window.L, panes: document.querySelectorAll('[data-map] .leaflet-pane').length, mk: document.querySelectorAll('[data-map] .leaflet-marker-icon').length, h: document.querySelector('[data-map]').offsetHeight, toasts: [...document.querySelectorAll('[class*=toast]')].map((x) => x.textContent) })))); }
+  if (o.check) await o.check(p);
+  if (o.kind) await p.click(`[data-kind=${o.kind}]`);
+  await p.fill('[data-k=desc]', o.desc || 'Chaussures'); await p.click(`[data-cat=${o.cat || 'S'}]`);
+  if (o.pay) { await p.click(`[data-pay=${o.pay}]`); await p.fill('[data-k=value]', String(o.value)); }
+  if (o.shot4) await p.screenshot({ path: o.shot4, fullPage: true });
+  await p.click('[data-ok]'); await p.waitForSelector('.wz-sent');
+  await p.waitForSelector('.wz-pinrow b');
+  if (o.shot5) { await p.waitForTimeout(600); await p.screenshot({ path: o.shot5, fullPage: true }); }
+  return (await p.textContent('.wz-sent h2')).split('·').pop().trim();
+}
 const step = async (name, fn) => { process.stdout.write(`• ${name} … `); await fn(); console.log('ok'); };
 async function ctx(geo, vw = { width: 400, height: 860 }) {
   const c = await browser.newContext({ viewport: vw, ...(geo ? { geolocation: geo, permissions: ["geolocation"] } : {}), locale: "fr-FR" });
@@ -91,33 +116,14 @@ try {
     await client.goto(BASE + '/#connexion');
     await client.fill('[name=phone]', '033 12 345 67'); await client.fill('[name=password]', 'secret12'); await client.click('[type=submit]');
     await client.waitForSelector('.sp-hero');
-    await client.click('.sp-tab [data-nav=new]'); await client.waitForSelector('.wz-body [data-a=pickup]');
-    await client.click('[data-gps]'); await client.waitForFunction(() => document.querySelector('[data-a=pickup]').value.length > 3);
-    await client.fill('[data-k=rname]', 'Rivo'); await client.fill('[data-k=rphone]', '034 55 555 55');
-    await client.fill('[data-a=drop]', 'Analakely gare Kofmad'); await client.click('[data-s=drop] button >> nth=0');
-    await client.click('.wz-toggle:has([data-k=prov])');
-    await client.click('[data-next]'); await client.waitForSelector('text=Ville et coopérative');
-    await client.fill('[data-k=city]', 'Fianarantsoa'); await client.fill('[data-k=coop]', 'Kofmad');
-    await client.click('[data-next]');
-    await client.fill('[data-k=desc]', 'Sac de riz');
-    // catégorie L : moto, récupération L/XL +2 000 ou dépôt au centre
-    await client.click('[data-cat=L]'); await client.waitForSelector('text=Je dépose au centre'); await client.waitForSelector('[data-price] b >> text=Ar');
-    await client.click('[data-cond]'); await client.waitForSelector('td >> text=sac de riz');
-    await client.screenshot({ path: 'tests/screens/40b-conditions-transport.png' });
-    await client.click('.modal-back >> nth=-1 >> [data-x]');
-    await client.click('[data-cat=M]'); // le livreur de ce test est à vélo : catégorie M
-    // créneaux : récupération au choix, livraison au plus tôt le créneau suivant
-    await client.click('[data-when=plan]'); await client.waitForFunction(() => document.querySelectorAll('[data-k=pw] option').length >= 3 && document.querySelector('[data-k=dw] option'));
-    if (!/plus tôt/.test(await client.textContent('[data-k=dw] option'))) throw new Error('créneau de livraison');
-    await client.click('[data-when=soon]');
-    await client.click('[data-next]');
-    await client.click('[data-pay=mm]');
-    if (await client.locator('[data-pref]').count()) throw new Error('pas de référence Mobile Money à saisir');
-    await client.fill('[data-k=value]', '40000');
-    await client.click('[data-next]'); await client.waitForSelector('.wz-total >> text=Frais à payer à la récupération');
-    await client.screenshot({ path: 'tests/screens/41-client-province-mobile-money.png' });
-    await client.click('[data-ok]'); await client.waitForSelector('.wz-pin');
-    ref = (await client.textContent('.wz-done p b')).trim();
+    await client.click('.sp-tab [data-nav=new]');
+    ref = await sendNew(client, { rname: 'Rivo', rphone: '034 55 555 55', drop: 'Analakely gare Kofmad', prov: { city: 'Fianarantsoa', coop: 'Kofmad' }, desc: 'Sac de riz', cat: 'M', pay: 'mm', value: 40000,
+      check: async (p) => {
+        await p.click('[data-cat=L]'); await p.waitForSelector('text=Je dépose le colis au centre');
+        await p.click('[data-cond]'); await p.waitForSelector('td >> text=sac de riz');
+        await p.screenshot({ path: 'tests/screens/40b-conditions-transport.png' });
+        await p.click('.modal-back >> nth=-1 >> [data-x]');
+      }, shot5: 'tests/screens/41-client-province-mobile-money.png' });
     await client.click('[data-see]'); await client.waitForSelector('[data-tl] li');
     await client.waitForSelector('.sp-kv >> text=Fianarantsoa'); await client.waitForSelector('.sp-kv >> text=Livraison');
   });

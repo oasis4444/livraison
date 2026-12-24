@@ -195,9 +195,13 @@ export function teamOf(s) {
   return { pickup: p, delivery: d, same: !!(p && d && p.id === d.id), relay: !!s.relay };
 }
 
+// Commandes centralisées : chaque envoi d'un client attend l'agent, qui fixe le prix (estimatif avant) et les horaires.
+export const AGENT_REVIEW = 'Prix et horaire à confirmer par l\'agent';
+export const isAgentReview = (s) => !!s?.review && String(s.review).includes(AGENT_REVIEW);
 export function publicShipment(s) {
   withCrew(s);
   return {
+    fee_estimate: isAgentReview(s), sender_id: s.sender_id,
     id: s.id, ref: s.ref, external_ref: s.external_ref, status: s.status, step: stepOf(s), step_label: STEP_FR[stepOf(s)], stage_at: s.stage_at, source: s.source,
     // Commande Tsena Ampandrana : livraison simple, pas de code de réception (photo + position GPS suffisent)
     from_tsena: !!s.from_tsena, no_code: !!s.from_tsena,
@@ -492,7 +496,8 @@ export async function createShipment(env, b, { sender, source, merchant = null, 
   const maxValue = Number(st.max_value || 300000);
   const ar = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const review = [declared > maxValue ? `valeur ${ar(declared)} Ar > ${ar(maxValue)} Ar` : null,
-    price.devis ? `catégorie XL${size.weight ? ` (${size.weight} kg)` : ''} : devis du centre` : null].filter(Boolean).join(' · ') || null;
+    price.devis ? `catégorie XL${size.weight ? ` (${size.weight} kg)` : ''} : devis du centre` : null,
+    st.agent_mode === '1' && actor?.role !== 'admin' ? AGENT_REVIEW : null].filter(Boolean).join(' · ') || null;
   const wr = { moto_only: price.moto_only };
   // Express : récupération tout de suite, livraison dans l'heure (et pas de relais par le centre).
   const win = express ? { pickup_from: now(), pickup_to: now() + 30 * 60e3, deliver_from: now(), deliver_to: now() + 90 * 60e3 }
@@ -513,7 +518,7 @@ export async function createShipment(env, b, { sender, source, merchant = null, 
       pickup_from = ?, pickup_to = ?, deliver_from = ?, deliver_to = ?, review = ?, moto_only = ?, category = ?, fragile = ?, express = ?, centre_drop = ?, fee_detail = ?, qty = ?, distance_km = ?, kind = ? WHERE id = ?`, randomHex(12),
     size.dims?.[0] ?? null, size.dims?.[1] ?? null, size.dims?.[2] ?? null, size.weight, value_paid, value_paid_ref, province ? 1 : 0, dest_city, coop_name,
     win.pickup_from, win.pickup_to, win.deliver_from, win.deliver_to, review, wr.moto_only ? 1 : 0, category, fragile ? 1 : 0, express ? 1 : 0, centreDrop ? 1 : 0,
-    JSON.stringify(fee === price.fee ? price.lines : [['Frais fixés par le centre', fee]]), qty, bf.km, ['document', 'colis'].includes(b.kind) ? b.kind : null, res.meta.last_row_id);
+    JSON.stringify(fee === price.fee ? price.lines : [['Frais fixés par le centre', fee]]), qty, bf.km, ['document', 'colis', 'achat'].includes(b.kind) ? b.kind : null, res.meta.last_row_id);
   // L / XL déposé par l'expéditeur au centre : la « récupération » se fait au centre.
   if (centreDrop) {
     const C = await centrePoint(env);
@@ -526,8 +531,17 @@ export async function createShipment(env, b, { sender, source, merchant = null, 
   let dep = null;
   if (review) {
     const admins = await all(env, "SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
-    await notify(env, admins.map((a) => a.id), 'shipment_review', '⚠️ Colis à valider', `${s.ref} · ${review} · ${s.pickup_addr} → ${s.drop_addr}`);
-    await logEvent(env, s, 'review', `À valider par le centre : ${review}`, null);
+    const agent = isAgentReview(s);
+    await notify(env, admins.map((a) => a.id), 'shipment_review', agent ? `🆕 Nouvelle commande ${s.kind === 'achat' ? '(achat à récupérer) ' : ''}à confirmer` : '⚠️ Colis à valider',
+      `${s.ref} · ${s.sender_name} ${s.sender_phone || ''} · ${s.pickup_addr} → ${s.drop_addr}`);
+    await logEvent(env, s, 'review', agent ? 'En attente de l\'agent (prix et horaire)' : `À valider par le centre : ${review}`, null);
+    // La demande ouvre la discussion avec l'agent (service client), liée au colis : l'agent la voit dans « Messages à répondre ».
+    if (agent) {
+      const what = s.kind === 'achat' ? 'Achat à récupérer' : s.kind === 'document' ? 'Document' : 'Colis';
+      const when = b.when_note ? ` · souhait : ${String(b.when_note).slice(0, 120)}` : '';
+      await run(env, 'INSERT INTO support_messages (user_id, author_id, from_centre, body, shipment_id, at, read_user) VALUES (?,?,?,?,?,?,1)', sender.id, sender.id, 0,
+        `📦 Nouvelle demande ${s.ref} — ${what} : ${s.pickup_addr} → ${s.drop_addr} (${s.recipient_name}, ${s.recipient_phone})${s.description ? ` · ${s.description}` : ''} · estimation ${fee} Ar${when}`, s.id, now());
+    }
     return { shipment: s };
   }
   if (b.slot_id && b.departure_at) dep = (await departures(env)).find((d) => d.slot_id === Number(b.slot_id) && d.departure_at === Number(b.departure_at) && !d.started);
@@ -885,9 +899,25 @@ async function approveShipment(ctx, env) {
     const xlMin = s.category === 'XL' ? Number((await settings(env)).xl_min_fee || 15000) : 0;
     await run(env, 'UPDATE shipments SET fee = ? WHERE id = ?', int(ctx.body.fee, { min: xlMin, max: 1_000_000, name: xlMin ? `Frais (devis XL : ${xlMin} Ar minimum)` : 'Frais' }), s.id);
   } else if (s.category === 'XL' && s.fee < Number((await settings(env)).xl_min_fee || 15000)) fail(400, 'invalid', `Devis XL : indiquez les frais (${(await settings(env)).xl_min_fee || 15000} Ar minimum)`);
+  // Horaires fixés avec le client : récupération et livraison (début / fin de créneau).
+  const b = ctx.body, ms = (v) => (v == null || v === '' ? null : int(v, { min: 1e12, max: 4e12, name: 'Horaire' }));
+  const pf = ms(b.pickup_from), pt = ms(b.pickup_to), df = ms(b.deliver_from), dt = ms(b.deliver_to);
+  if (pf != null || df != null) {
+    const P0 = pf ?? s.pickup_from, P1 = pt ?? (pf != null ? pf + 3600e3 : s.pickup_to), D0 = df ?? s.deliver_from, D1 = dt ?? (df != null ? df + 3600e3 : s.deliver_to);
+    if (P1 < P0 || D1 < D0) fail(400, 'invalid', 'Horaire : la fin du créneau doit être après le début');
+    if (D1 < P0) fail(400, 'invalid', 'La livraison doit être après la récupération');
+    await run(env, 'UPDATE shipments SET pickup_from = ?, pickup_to = ?, deliver_from = ?, deliver_to = ? WHERE id = ?', P0, P1, D0, D1, s.id);
+  }
+  if (ctx.body.fee != null) await run(env, 'UPDATE shipments SET fee_detail = ? WHERE id = ?', JSON.stringify([['Frais confirmés par l\'agent', int(ctx.body.fee, { min: 0, max: 1_000_000 })]]), s.id);
   await run(env, 'UPDATE shipments SET review = NULL WHERE id = ?', s.id);
   let f = await loadShipment(env, s.id);
   await logEvent(env, f, 'approved', `Validé par le centre${ctx.body.fee != null ? ` · frais ${f.fee} Ar` : ''}`, ctx.user);
+  if (isAgentReview(s)) {
+    const h = (x) => new Date(x + 3 * 3600e3).toISOString().replace(/^\d{4}-(\d\d)-(\d\d)T(\d\d:\d\d).*/, '$2/$1 $3'), hh = (x) => h(x).slice(-5);
+    const msg = `✅ Envoi ${f.ref} confirmé. Frais de livraison : ${f.fee.toLocaleString('fr-FR')} Ar.${f.pickup_from ? ` Récupération : ${h(f.pickup_from)}–${hh(f.pickup_to)}.` : ''}${f.deliver_from ? ` Livraison : ${h(f.deliver_from)}–${hh(f.deliver_to)}.` : ''}${b.note ? ` ${String(b.note).slice(0, 300)}` : ''}`;
+    await run(env, 'INSERT INTO support_messages (user_id, author_id, from_centre, body, shipment_id, at, read_centre) VALUES (?,?,1,?,?,?,1)', f.sender_id, ctx.user.id, msg, f.id, now());
+    await run(env, 'UPDATE support_messages SET read_centre = 1 WHERE user_id = ? AND from_centre = 0', f.sender_id);
+  }
   await broadcast(env, f, '✅ Colis accepté par le centre', f.fee !== s.fee ? `Frais : ${f.fee.toLocaleString('fr-FR')} Ar` : '');
   const st = await settings(env);
   const dep = st.dispatch_mode === 'admin' ? null : await pickDeparture(env, f);
@@ -1827,6 +1857,21 @@ async function opsBoard(ctx, env) {
   }) });
 }
 
+// Agent : commandes à confirmer (prix + horaires), avec le client et ses messages non lus.
+async function agentBoard(ctx, env) {
+  const rows = await all(env, `${SHIP_SQL} WHERE s.status = 'pending' AND s.review IS NOT NULL ORDER BY s.created_at`);
+  const unread = await all(env, 'SELECT user_id, COUNT(*) AS n, MAX(at) AS at FROM support_messages WHERE from_centre = 0 AND read_centre = 0 GROUP BY user_id');
+  // Le client qui a commandé (compte) peut être différent du point de récupération (magasin d'un achat, boutique).
+  const ids = [...new Set(rows.map((s) => s.sender_id))];
+  const acc = ids.length ? await all(env, `SELECT id, name, phone FROM users WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
+  return json({ server_time: now(), to_confirm: rows.map((s) => ({ id: s.id, ref: s.ref, kind: s.kind || 'colis', agent: isAgentReview(s), review: s.review, created_at: s.created_at,
+    sender_id: s.sender_id, sender: s.sender_name, sender_phone: s.sender_phone, recipient: s.recipient_name, recipient_phone: s.recipient_phone,
+    client: acc.find((a) => a.id === s.sender_id)?.name || null, client_phone: acc.find((a) => a.id === s.sender_id)?.phone || null,
+    pickup_addr: s.pickup_addr, drop_addr: s.drop_addr, pickup: s.pickup_lat != null ? [s.pickup_lat, s.pickup_lng] : null, drop: s.drop_lat != null ? [s.drop_lat, s.drop_lng] : null,
+    description: s.description, category: s.category, fragile: !!s.fragile, express: !!s.express, fee: s.fee, value: s.declared_value, distance_km: s.distance_km,
+    unread: unread.find((u) => u.user_id === s.sender_id)?.n || 0 })) });
+}
+
 // Fil des mouvements : étapes des colis + actions importantes des clients, livreurs et du centre.
 export async function liveFeed(env) {
   const ev = await all(env, `SELECT e.at, e.status, e.note, s.ref, u.name AS who, u.role FROM shipment_events e JOIN shipments s ON s.id = e.shipment_id
@@ -1856,6 +1901,7 @@ export function registerShipmentRoutes(route) {
   route('GET', '/api/shipments/:id/proof/:step', ANY, proofPhoto);
   route('POST', '/api/shipments/:id/complaint', ANY, shipmentComplaint);
   route('GET', '/api/admin/ops', ['admin'], opsBoard);
+  route('GET', '/api/admin/agent', ['admin'], agentBoard);
   route('GET', '/api/shipments', ANY, listMine);
   route('POST', '/api/shipments', ['client', 'admin'], appCreate);
   route('POST', '/api/shipments/bulk', ['client', 'admin'], bulkCreate);

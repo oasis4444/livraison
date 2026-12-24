@@ -2,7 +2,7 @@
 import {
   state, t, api, esc, $, $$, bind, toast, toastErr, modal, confirmBox, promptBox, ar, km, dt, time, initials, stars, statusPill, phoneFmt,
   makeMap, icons, upsertMarker, pruneMarkers, every, hm, startNotifications, showNotifications, profileForm, chatHtml, TANA, bikeRoute, haversine, vehIcon, geocode, setNotifOpener, chatPanel, logout,
-  chatBubble,
+  chatBubble, beep,
 } from './core.js';
 import { c, shipPill, sendForm, shipDetail, importForm, templateCsv, courierTripsEditor } from './colis.js';
 
@@ -23,7 +23,7 @@ function roadLink(map, store, id, from, to, color, vehicle) {
   }).catch(() => { if (store[id]) store[id].busy = false; });
 }
 
-let root, main, view = location.hash.replace('#', '') || 'dash', liveTimer = null, liveMap = null, counts = {};
+let root, main, view = location.hash.replace('#', ''), liveTimer = null, liveMap = null, counts = {};
 const liveMk = {};
 let trackLayer = null, axeLayers = [], refocus = null, shown = null;
 
@@ -42,7 +42,7 @@ const SV = {
 };
 const aic = (k) => `<svg class="ad-ic" viewBox="0 0 24 24" aria-hidden="true">${SV[k] || ''}</svg>`;
 const NAV = [
-  ['Pilotage'], ['dash', 'home', 'Tableau de bord'], ['ops', 'route', 'Suivi des livraisons'], ['live', 'map', 'Carte en direct'],
+  ['Pilotage'], ['agent', 'bell', 'Poste de l\'agent'], ['dash', 'home', 'Tableau de bord'], ['ops', 'route', 'Suivi des livraisons'], ['live', 'map', 'Carte en direct'],
   ['Colis et argent'], ['parcels', 'box', 'Colis'], ['cash', 'cash', 'Caisse & vendeurs'], ['creport', 'chart', 'Rapport livreurs'],['payments', 'wallet', 'Paiements & soldes'], ['deliveries', 'bolt', 'Courses express'],
   ['Équipe et clients'], ['couriers', 'bike', 'Livreurs'], ['axes', 'cal', 'Axes & planning'], ['clients', 'users', 'Clients'],
   ['Relation client'], ['support', 'chat', 'Service client'], ['complaints', 'alert', 'Réclamations & SOS'],
@@ -54,6 +54,7 @@ const allowed = (k) => { const p = state.user.perms; return !p || k === 'dash' |
 
 export async function mount(el) {
   root = el;
+  view ||= state.user.perms?.includes('agent') ? 'agent' : 'dash';
   if (!document.querySelector('link[data-admin-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/css/admin.css'; l.dataset.adminCss = '1'; document.head.append(l); }
   const u = state.user;
   root.innerHTML = `<div class="admin ad">
@@ -142,7 +143,7 @@ function head(title, extra = '') {
 }
 
 async function show() {
-  liveTimer?.stop(); liveTimer = null;
+  liveTimer?.stop(); liveTimer = null; main.onclick = null;
   if (liveMap) { liveMap.remove(); liveMap = null; for (const k of Object.keys(liveMk)) delete liveMk[k]; trackLayer = null; axeLayers = []; }
   renderNav();
   $('#side').classList.remove('open');
@@ -154,6 +155,21 @@ async function show() {
   main.classList.remove('loading');
   if (refocus) { const el = main.querySelector(refocus.sel); if (el) { el.focus(); try { el.setSelectionRange(refocus.pos, refocus.pos); } catch {} } refocus = null; }
 }
+
+// Numéro bien visible + boutons Appeler / WhatsApp / SMS (communication rapide de l'agent).
+const waLink = (p) => `https://wa.me/${String(p || '').replace(/\D/g, '').replace(/^0/, '261')}`;
+function phoneBig(p, label = '') {
+  if (!p) return '<span class="muted small">pas de numéro</span>';
+  return `<span class="ph-big">${label ? `<small>${esc(label)}</small>` : ''}<a class="ph-num" href="tel:${esc(p)}">📞 ${esc(phoneFmt(p))}</a>
+    <a class="ph-b wa" href="${waLink(p)}" target="_blank" rel="noopener" title="WhatsApp">WhatsApp</a><a class="ph-b" href="sms:${esc(p)}" title="SMS">SMS</a></span>`;
+}
+// Discussion avec un client (service client) dans une fenêtre, depuis le poste de l'agent.
+function openThread(uid, name, phone) {
+  const m = modal(`💬 ${esc(name || 'Client')}`, `<div class="stack">${phoneBig(phone)}<div data-th></div></div>`, { wide: true });
+  const p = chatPanel(m.el.querySelector('[data-th]'), { centre: true, load: async () => (await api('GET', `/api/admin/support/${uid}`)).messages, send: (b) => api('POST', `/api/admin/support/${uid}`, { body: b }) });
+  const iv = setInterval(() => { if (!document.body.contains(m.el)) { clearInterval(iv); p?.stop?.(); } }, 2000);
+}
+const agoMin = (at, now = Date.now()) => { const mn = Math.max(0, Math.round((now - at) / 60e3)); return mn < 1 ? 'à l\'instant' : mn < 60 ? `il y a ${mn} min` : mn < 1440 ? `il y a ${Math.floor(mn / 60)} h ${String(mn % 60).padStart(2, '0')}` : dt(at); };
 
 // ---------------------------------------------------------------- vues
 // Case du tableau de bord ; go = { st, day } ouvre la liste des colis filtrée, ou go = '#vue' ouvre une rubrique.
@@ -210,6 +226,93 @@ const opsGroup = (p) => {
 let supportOpen = null, supportPanel = null;
 const agoTxt = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60e3)); return m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} j`; };
 const VIEWS = {
+  // Poste de l'agent : tout ce qui demande une action, en temps réel, sur un seul écran.
+  async agent() {
+    let last = null, first = true, aMap = null; const amk = {};
+    main.innerHTML = head('Poste de l\'agent', '<span class="muted small" data-ag-upd></span>') + `
+      <div class="ag-kpis" data-ag-k></div>
+      <div class="ag-grid">
+        <div class="stack">
+          <div class="panel ag-panel"><div class="ag-h"><h3>🆕 Commandes à confirmer</h3><span class="tiny muted">Fixez le prix et l'horaire avec le client, puis confirmez</span></div><div data-ag-new></div></div>
+          <div class="panel ag-panel"><div class="ag-h"><h3>💬 Messages à répondre</h3><a href="#support" class="small">Tout le service client ›</a></div><div data-ag-msg></div></div>
+        </div>
+        <div class="stack">
+          <div class="panel ag-panel" style="padding:0;overflow:hidden"><div data-ag-map style="height:330px"></div></div>
+          <div class="panel ag-panel"><div class="ag-h"><h3>🚲 Livreurs</h3><a href="#live" class="small">Carte en grand ›</a></div><div data-ag-cour></div></div>
+        </div>
+      </div>
+      <div class="ag-grid">
+        <div class="panel ag-panel"><div class="ag-h"><h3>📍 À récupérer</h3><span class="tiny muted">Confirmés, pas encore récupérés</span></div><div data-ag-pick></div></div>
+        <div class="panel ag-panel"><div class="ag-h"><h3>🛵 À livrer</h3><span class="tiny muted">Récupérés ou au centre</span></div><div data-ag-drop></div></div>
+      </div>`;
+    aMap = makeMap($('[data-ag-map]'), { zoom: 12 }); liveMap = aMap;
+    const card = (x, now) => `<div class="ag-card${x.unread ? ' hot' : ''}">
+        <div class="row between"><b>${x.kind === 'achat' ? '🛍️ Achat' : x.kind === 'document' ? '📄 Document' : '📦 Colis'} · ${esc(x.ref)}</b><span class="tiny muted">${agoMin(x.created_at, now)}</span></div>
+        <div class="ag-who"><div><small>Client (a commandé)</small><b>${esc(x.client || x.sender || '')}</b></div>${phoneBig(x.client_phone || x.sender_phone)}</div>
+        ${x.client_phone && x.sender_phone && x.client_phone !== x.sender_phone ? `<div class="ag-who"><div><small>${x.kind === 'achat' ? 'Magasin (récupération)' : 'Contact à la récupération'}</small><b>${esc(x.sender || '')}</b></div>${phoneBig(x.sender_phone)}</div>` : ''}
+        <div class="ag-who"><div><small>Destinataire</small><b>${esc(x.recipient || '')}</b></div>${phoneBig(x.recipient_phone)}</div>
+        <div class="small">🟢 ${esc(x.pickup_addr)}<br>🟠 ${esc(x.drop_addr)}${x.distance_km != null ? ` <span class="muted">· ${String(x.distance_km).replace('.', ',')} km</span>` : ''}</div>
+        ${x.description ? `<div class="small muted">${esc(x.description)}</div>` : ''}
+        <div class="row between wrap" style="gap:8px"><span class="small">${x.agent ? 'Estimation' : 'À valider'} : <b>${ar(x.fee)}</b>${x.value ? ` · à encaisser ${ar(x.value)}` : ''}${x.agent ? '' : ` · <span style="color:var(--orange)">${esc(x.review)}</span>`}</span>
+          <span class="row" style="gap:6px"><button class="btn sm" data-ag-chat="${x.sender_id}" data-n="${esc(x.client || x.sender || '')}" data-p="${esc(x.client_phone || x.sender_phone || '')}">💬 Discuter${x.unread ? ` <span class="cnt">${x.unread}</span>` : ''}</button><button class="btn sm primary" data-ag-open="${x.id}">✅ Confirmer prix et horaire</button></span></div></div>`;
+    const prow = (p, now) => `<button class="ag-row${p.late ? ' late' : ''}" data-ag-open="${p.id}"><div class="grow"><b>${esc(p.ref)}</b> <span class="tiny muted">${esc(p.step_label)}</span>${p.late ? ` <span class="tiny" style="color:var(--red)">⚠ ${esc(p.late)}</span>` : ''}
+        <div class="small">${esc(p.sender || '')} <a href="tel:${esc(p.sender_phone || '')}" onclick="event.stopPropagation()">${esc(phoneFmt(p.sender_phone) || '')}</a> → ${esc(p.recipient || '')} <a href="tel:${esc(p.recipient_phone || '')}" onclick="event.stopPropagation()">${esc(phoneFmt(p.recipient_phone) || '')}</a></div>
+        <div class="tiny muted">${esc((p.step === 'picked_up' || p.step === 'at_centre' || p.step === 'to_centre' ? p.drop_addr : p.pickup_addr) || '')}${p.windows ? ` · 🕘 ${time((['pending', 'assigned'].includes(p.status) ? p.windows.pickup : p.windows.delivery)[0])}–${time((['pending', 'assigned'].includes(p.status) ? p.windows.pickup : p.windows.delivery)[1])}` : ''}</div></div>
+        <span class="small" style="text-align:right">${p.courier ? `🚲 ${esc(p.courier.split(' ')[0])}` : '<span style="color:var(--orange)">sans livreur</span>'}</span></button>`;
+    const load = async () => {
+      const [a, sp, ops] = await Promise.all([api('GET', '/api/admin/agent'), api('GET', '/api/admin/support').catch(() => ({ threads: [] })), api('GET', '/api/admin/ops')]);
+      if (!$('[data-ag-k]')) return;
+      const now = a.server_time;
+      const newOnes = a.to_confirm, unread = sp.threads.filter((x) => x.unread > 0 && !x.last_from_centre);
+      const live = ops.parcels.filter((p) => ['pending', 'assigned', 'picked_up'].includes(p.status) && !p.review);
+      const toPick = live.filter((p) => ['pending', 'assigned'].includes(p.status)), toDrop = live.filter((p) => p.status === 'picked_up');
+      const on = ops.couriers.filter((c2) => c2.online);
+      // Son à l'arrivée d'une nouvelle commande ou d'un nouveau message.
+      const sig = { n: newOnes.map((x) => x.id).join(','), m: unread.map((x) => `${x.user_id}:${x.last_at}`).join(',') };
+      if (!first && last && ((sig.n && sig.n !== last.n && newOnes.some((x) => !last.n.split(',').includes(String(x.id)))) || (sig.m && sig.m !== last.m))) { try { beep('msg'); } catch {} }
+      last = sig; first = false;
+      $('[data-ag-upd]').textContent = `mis à jour ${time(now)}`;
+      $('[data-ag-k]').innerHTML = [
+        ['🆕', 'À confirmer', newOnes.length, newOnes.length ? 'warn' : ''], ['💬', 'Messages à répondre', unread.length, unread.length ? 'warn' : ''],
+        ['📍', 'À récupérer', toPick.length, toPick.some((p) => p.late) ? 'bad' : ''], ['🛵', 'À livrer', toDrop.length, toDrop.some((p) => p.late) ? 'bad' : ''],
+        ['🚲', 'Livreurs en service', `${on.length}/${ops.couriers.length}`, ''],
+      ].map(([ic, l, v, cls]) => `<div class="ag-k ${cls}"><span>${ic}</span><div><b>${v}</b><small>${l}</small></div></div>`).join('');
+      $('[data-ag-new]').innerHTML = newOnes.length ? newOnes.map((x) => card(x, now)).join('') : '<p class="muted small">Aucune commande en attente. ✔</p>';
+      $('[data-ag-msg]').innerHTML = unread.length ? unread.slice(0, 15).map((x) => `<button class="ag-row" data-ag-chat="${x.user_id}" data-n="${esc(x.name)}" data-p="${esc(x.phone || '')}">
+          <div class="grow"><b>${x.role === 'courier' ? '🚲' : '👤'} ${esc(x.name)}</b> <a href="tel:${esc(x.phone)}" class="ph-inline" onclick="event.stopPropagation()">📞 ${esc(phoneFmt(x.phone))}</a><div class="small muted ag-ex">${esc(x.last)}</div></div>
+          <span class="tiny muted">${agoMin(x.last_at, now)}</span><span class="cnt">${x.unread}</span></button>`).join('') : '<p class="muted small">Tout est répondu. ✔</p>';
+      $('[data-ag-cour]').innerHTML = ops.couriers.length ? ops.couriers.map((c2) => {
+        const mine = live.filter((p) => [p.courier_id, p.pickup_courier_id, p.delivery_courier_id].includes(c2.id)).length;
+        const seen = c2.last_seen ? agoMin(c2.last_seen, now) : 'jamais';
+        return `<div class="ag-cour"><span class="ag-st ${c2.online ? 'on' : c2.available ? 'stale' : ''}"></span><div class="grow"><b>${vehIcon(c2.vehicle)} ${esc(c2.name)}</b>
+          <div class="tiny muted">${c2.online ? 'En service' : c2.available ? `⚠ GPS perdu · vu ${seen}` : `Hors service · vu ${seen}`}${c2.run ? ` · 🚀 → ${esc(c2.run.to)}` : ''} · ${mine} colis</div></div>
+          <a class="btn sm" href="tel:${esc(c2.phone)}">📞 ${esc(phoneFmt(c2.phone))}</a></div>`;
+      }).join('') : '<p class="muted small">Aucun livreur.</p>';
+      $('[data-ag-pick]').innerHTML = toPick.length ? toPick.map((p) => prow(p, now)).join('') : '<p class="muted small">Rien à récupérer.</p>';
+      $('[data-ag-drop]').innerHTML = toDrop.length ? toDrop.map((p) => prow(p, now)).join('') : '<p class="muted small">Rien à livrer.</p>';
+      if (aMap) {
+        const keep = new Set(), pts = [];
+        for (const c2 of ops.couriers) {
+          if (c2.lat == null || (!c2.available && !live.some((p) => p.courier_id === c2.id))) continue;
+          const stale = now - (c2.last_seen || 0) > 2 * 60e3;
+          keep.add('c' + c2.id); pts.push([c2.lat, c2.lng]);
+          upsertMarker(aMap, amk, 'c' + c2.id, [c2.lat, c2.lng], icons.bike(stale ? 'stale' : '', c2.name.split(' ')[0], c2.vehicle), { refreshIcon: true, zIndexOffset: 1000 })
+            ?.bindTooltip(`<b>${esc(c2.name)}</b> · 📞 ${esc(phoneFmt(c2.phone))}<br>${stale ? '⚠ dernière position ' + agoMin(c2.last_seen, now) : 'en direct'}`);
+        }
+        for (const x of [...newOnes.filter((y) => y.pickup).map((y) => ({ id: 'n' + y.id, at: y.pickup, ref: y.ref, col: '#c2410c' })), ...toPick.filter((p) => p.pickup).map((p) => ({ id: 'p' + p.id, at: p.pickup, ref: p.ref, col: '#1a6fa3' }))]) {
+          keep.add(x.id); pts.push(x.at);
+          upsertMarker(aMap, amk, x.id, x.at, icons.dot(x.col, x.ref), { refreshIcon: true });
+        }
+        pruneMarkers(amk, keep);
+        if (!aMap._fitted && pts.length) { aMap._fitted = true; try { aMap.fitBounds(pts, { padding: [30, 30], maxZoom: 14 }); } catch {} }
+      }
+    };
+    main.onclick = (e) => {
+      const ch = e.target.closest('[data-ag-chat]'); if (ch) { e.preventDefault(); return openThread(Number(ch.dataset.agChat), ch.dataset.n, ch.dataset.p); }
+      const op = e.target.closest('[data-ag-open]'); if (op && !e.target.closest('a')) return parcelDetail(Number(op.dataset.agOpen));
+    };
+    liveTimer = every(8000, () => load().catch(() => {}));
+  },
   async support() {
     const r = await api('GET', '/api/admin/support');
     if (!supportOpen && r.threads.length) supportOpen = r.threads[0].user_id;
@@ -576,6 +679,15 @@ const VIEWS = {
     const f = (k, l, help = '', type = 'number') => `<label class="field"><span>${l}</span><input class="input" type="${type}" data-s="${k}" value="${esc(s[k])}" step="any">${help ? `<span class="tiny muted">${help}</span>` : ''}</label>`;
     main.innerHTML = head('Paramètres', '<button class="btn" data-act="profile">Mon compte : numéro et mot de passe</button> <button class="btn primary" data-act="savesettings">Enregistrer</button>') + `
       <div class="grid2"><div class="stack">
+        <div class="panel stack"><h3>Connexion avec Google</h3>
+          <label class="field"><span>Identifiant client Google (OAuth)</span><input class="input" type="text" data-s="google_client_id" value="${esc(s.google_client_id || '')}" placeholder="1234…-abcd.apps.googleusercontent.com" step="any"></label>
+          <details class="small"><summary>Comment l'obtenir (gratuit, 5 minutes)</summary><ol style="margin:6px 0 0 18px;padding:0">
+            <li>Ouvrez <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">console.cloud.google.com → Identifiants</a> (compte Google de l'entreprise).</li>
+            <li>« Écran de consentement OAuth » : type Externe, nom « Colis.mg », votre e-mail. Publiez-le.</li>
+            <li>« Créer des identifiants » → « ID client OAuth » → type « Application Web ».</li>
+            <li>« Origines JavaScript autorisées » : <code>${esc(location.origin)}</code></li>
+            <li>Copiez l'« ID client » ici et enregistrez. Le bouton « Continuer avec Google » apparaît alors sur la page de connexion.</li></ol></details>
+          <span class="tiny muted">Vide = bouton Google caché. Les clients inscrits avec Google donnent ensuite leur téléphone, sans mot de passe (ils peuvent en ajouter un dans leur profil).</span></div>
         <div class="panel stack"><h3>Commission</h3>
           <label class="field"><span>Modèle</span><select class="input" data-s="commission_mode"><option value="percent" ${s.commission_mode === 'percent' ? 'selected' : ''}>Pourcentage par livraison</option><option value="subscription" ${s.commission_mode === 'subscription' ? 'selected' : ''}>Abonnement mensuel</option></select></label>
           ${f('commission_percent', 'Commission (%)', 'Prélevée sur chaque livraison terminée')}${f('subscription_monthly', 'Abonnement mensuel (Ar)')}${f('max_courier_debt', 'Dette maximale d\'un livreur (Ar)', 'Au-delà, il ne peut plus faire d\'offre')}</div>
@@ -587,6 +699,7 @@ const VIEWS = {
         <div class="panel stack"><h3>Colis du centre</h3><div class="row">${f('default_fee', 'Frais de livraison par défaut (Ar)', 'Modifiable par axe et par colis')}
           <label class="field grow"><span>Le livreur peut modifier les frais</span><select class="input" data-s="courier_can_edit_fee"><option value="1" ${s.courier_can_edit_fee === '1' ? 'selected' : ''}>Oui</option><option value="0" ${s.courier_can_edit_fee !== '1' ? 'selected' : ''}>Non</option></select></label></div>
           <div class="row">${f('centre_name', 'Nom du centre', '', 'text')}${f('centre_addr', 'Adresse du centre', 'Point de relais : quartier, rue (ex : Ampandrana, Lot II M 45)', 'text')}</div>
+          <label class="field"><span>Commandes des clients</span><select class="input" data-s="agent_mode"><option value="1" ${s.agent_mode === '1' ? 'selected' : ''}>Centralisées chez l'agent : il fixe le prix et l'horaire avec le client (prix affiché = estimatif)</option><option value="0" ${s.agent_mode !== '1' ? 'selected' : ''}>Automatiques : prix calculé et programmation directe</option></select></label>
           <label class="field"><span>Répartition des nouveaux colis</span><select class="input" data-s="dispatch_mode"><option value="admin" ${s.dispatch_mode !== 'auto' ? 'selected' : ''}>Par l'admin (+ proposés aux livreurs en tournée sur le chemin, le premier qui confirme)</option><option value="auto" ${s.dispatch_mode === 'auto' ? 'selected' : ''}>Automatique (planning et trajets)</option></select></label>
           <div class="row"><label class="field grow"><span>Relais par le centre (2 livreurs)</span><select class="input" data-s="relay_enabled"><option value="1" ${s.relay_enabled !== '0' ? 'selected' : ''}>Oui</option><option value="0" ${s.relay_enabled === '0' ? 'selected' : ''}>Non</option></select></label><label class="field grow"><span>Photo obligatoire à la remise</span><select class="input" data-s="delivery_photo_required"><option value="1" ${s.delivery_photo_required !== '0' ? 'selected' : ''}>Oui</option><option value="0" ${s.delivery_photo_required === '0' ? 'selected' : ''}>Non</option></select></label></div>
           ${f('delivery_max_dist_m', 'Alerte si « remis » loin de l\'adresse (m)', 'Position GPS du livreur au moment de la remise')}</div>
@@ -1381,8 +1494,46 @@ async function parcelDetail(id) {
   const d = await shipDetail(id, { role: 'admin', onChange: () => show() });
   const s = d.shipment;
   const canPick = ['pending', 'assigned'].includes(s.status), canDel = canPick || ['to_centre', 'at_centre'].includes(s.step);
-  // Colis trop cher ou trop lourd : l'admin valide (en ajustant les frais) ou refuse.
-  if (s.review && s.status === 'pending') {
+  // Numéros bien visibles en tête : expéditeur, destinataire, livreur.
+  const cb = document.createElement('div');
+  cb.className = 'ag-contacts';
+  cb.innerHTML = `<div><small>Expéditeur · ${esc(s.sender.name || '')}</small>${phoneBig(s.sender.phone)}</div><div><small>Destinataire · ${esc(s.recipient.name || '')}</small>${phoneBig(s.recipient.phone)}</div>
+    ${s.courier?.phone ? `<div><small>Livreur · ${esc(s.courier.name || '')}</small>${phoneBig(s.courier.phone)}</div>` : ''}
+    ${s.sender_id ? `<button class="btn sm" data-cchat>💬 Discussion avec le client</button>` : ''}`;
+  d.actions.prepend(cb);
+  cb.querySelector('[data-cchat]')?.addEventListener('click', () => openThread(s.sender_id, s.sender.name, s.sender.phone));
+  // Commande à confirmer par l'agent : prix + horaires fixés avec le client, message envoyé dans sa discussion.
+  if (s.fee_estimate && s.status === 'pending') {
+    const pad = (n) => String(n).padStart(2, '0');
+    const loc = (ms) => { const x = new Date(ms); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`; };
+    const h0 = Math.ceil((Date.now() + 30 * 60e3) / 1800e3) * 1800e3;
+    const P0 = s.windows?.pickup?.[0] > Date.now() ? s.windows.pickup[0] : h0, P1 = Math.max(P0 + 3600e3, s.windows?.pickup?.[1] || 0);
+    const D0 = Math.max(P1, s.windows?.delivery?.[0] || 0), D1 = Math.max(D0 + 3600e3, s.windows?.delivery?.[1] || 0);
+    const rv = document.createElement('div');
+    rv.className = 'card stack ag-confirm';
+    rv.innerHTML = `<b>💬 Commande à confirmer — prix et horaire fixés avec le client</b>
+      <div class="tiny muted">Estimation automatique : ${ar(s.fee)}${s.distance_km != null ? ` · ${String(s.distance_km).replace('.', ',')} km` : ''}. Mettez le prix convenu au téléphone ou dans la discussion.</div>
+      <label class="field"><span>Prix de la livraison (Ar)</span><input class="input" data-afee inputmode="numeric" value="${s.fee}"></label>
+      <div class="row wrap" style="gap:8px"><label class="field grow"><span>🟢 Récupération : de</span><input class="input" type="datetime-local" data-p0 value="${loc(P0)}"></label><label class="field grow"><span>à</span><input class="input" type="datetime-local" data-p1 value="${loc(P1)}"></label></div>
+      <div class="row wrap" style="gap:8px"><label class="field grow"><span>🟠 Livraison : de</span><input class="input" type="datetime-local" data-d0 value="${loc(D0)}"></label><label class="field grow"><span>à</span><input class="input" type="datetime-local" data-d1 value="${loc(D1)}"></label></div>
+      <label class="field"><span>Message au client (facultatif)</span><input class="input" data-anote placeholder="Ex : le livreur vous appelle 10 min avant"></label>
+      <div class="row" style="gap:8px"><button class="btn primary grow" data-aok>✅ Confirmer au client</button><button class="btn danger" data-ano>Refuser</button></div>
+      <div class="tiny muted">Le client reçoit le prix et les horaires dans sa discussion. Choisissez ensuite le livreur ci-dessous.</div>`;
+    d.actions.prepend(rv);
+    const ms = (sel) => new Date(rv.querySelector(sel).value).getTime();
+    rv.querySelector('[data-aok]').onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        await api('POST', `/api/admin/shipments/${s.id}/approve`, { fee: Number(rv.querySelector('[data-afee]').value.replace(/\D/g, '')) || s.fee,
+          pickup_from: ms('[data-p0]'), pickup_to: ms('[data-p1]'), deliver_from: ms('[data-d0]'), deliver_to: ms('[data-d1]'), note: rv.querySelector('[data-anote]').value.trim() || undefined });
+        toast('Confirmé au client — choisissez maintenant le livreur', 'ok'); d.modal.close(); parcelDetail(s.id); if (view !== 'agent') show();
+      } catch (err) { e.target.disabled = false; toastErr(err); }
+    };
+    rv.querySelector('[data-ano]').onclick = async () => {
+      const reason = await promptBox('Refuser la commande', { label: 'Motif (envoyé au client)', value: 'Adresse hors zone' }); if (reason == null) return;
+      try { await api('POST', `/api/admin/shipments/${s.id}/reject`, { reason: reason || 'Refusé par le centre' }); d.modal.close(); toast('Commande refusée', 'ok'); show(); } catch (err) { toastErr(err); }
+    };
+  } else if (s.review && s.status === 'pending') {
     const rv = document.createElement('div');
     rv.className = 'card stack'; rv.style.background = 'var(--sun-soft)'; rv.style.border = '0';
     rv.innerHTML = `<b>⚠️ À valider : ${esc(s.review)}</b>

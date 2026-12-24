@@ -191,6 +191,7 @@ function courierLoginView() {
   app.innerHTML = `<div class="auth courier-auth"><div class="auth-card">
     ${langSwitch()}
     <div class="auth-brand"><img src="/icon.svg" alt=""><div><b>Colis.mg <span style="color:var(--green)">Livreur</span></b><span class="muted small">${t('courier_space')}</span></div></div>
+    ${state.config?.google_client_id && role === 'client' ? `<div class="g-wrap"><div data-gbtn class="g-btn"></div><div class="g-or"><span>${state.lang === 'mg' ? 'na' : 'ou'}</span></div></div>` : ''}
     <form class="stack" data-form autocomplete="on">
       <label class="field"><span>${t('phone')}</span><input class="input" name="phone" type="tel" inputmode="tel" placeholder="034 12 345 67" required autocomplete="tel"></label>
       <label class="field"><span>${t('password')}</span><input class="input" name="password" type="password" required autocomplete="current-password"></label>
@@ -246,6 +247,7 @@ function authView(mode = 'login', role = 'client') {
     lang: (el) => { setLang(el.dataset.l); authView(mode, role); },
     terms: () => import('./terms.js').then((m) => m.showConditions()),
   });
+  if (state.config?.google_client_id && role === 'client') googleButton(app.querySelector('[data-gbtn]'));
   if (mode === 'register') import('./terms.js').then(async (m) => { const c = await m.loadConditions(); const el = app.querySelector('[data-terms-sum]'); if (el) el.innerHTML = m.summaryHtml(c); }).catch(() => {});
   const form = app.querySelector('[data-form]');
   form.is_business?.addEventListener('change', (e) => app.querySelector('[data-company]').classList.toggle('hidden', !e.target.checked));
@@ -269,6 +271,57 @@ function authView(mode = 'login', role = 'client') {
       boot();
     } catch (err) { toastErr(err); btn.disabled = false; }
   });
+}
+
+// ---------------------------------------------------------------- connexion avec Google
+// Bouton officiel Google (Identity Services). Premier passage : on demande ensuite le téléphone (identifiant Colis.mg).
+let gsiLoading = null;
+function loadGsi() {
+  gsiLoading ||= new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = ok; s.onerror = ko; document.head.append(s); });
+  return gsiLoading;
+}
+async function googleButton(el) {
+  if (!el) return;
+  try { await loadGsi(); } catch { el.innerHTML = ''; return; }
+  if (!window.google?.accounts?.id || !document.body.contains(el)) return;
+  google.accounts.id.initialize({ client_id: state.config.google_client_id, callback: (r) => googleSignIn(r.credential), ux_mode: 'popup', auto_select: false });
+  google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: Math.min(360, el.clientWidth || 320), locale: state.lang === 'mg' ? 'fr' : 'fr' });
+}
+async function googleSignIn(credential, extra = {}) {
+  const mg = state.lang === 'mg';
+  try {
+    const r = await api('POST', '/api/auth/google', { credential, lang: state.lang, ...extra });
+    if (r.need_phone) return googlePhone(credential, r);
+    localStorage.setItem(tokenKeyFor(r.user.role), r.token);
+    state.token = r.token;
+    if (/^#(connexion|inscription)$/.test(location.hash)) history.replaceState(null, '', '/');
+    toast(`Tonga soa, ${r.user.name} !`, 'ok');
+    boot();
+  } catch (err) { toastErr(err); if (extra.phone) googlePhone(credential, extra); }
+}
+// Dernière étape de l'inscription Google : numéro de téléphone + conditions.
+function googlePhone(credential, g) {
+  const mg = state.lang === 'mg';
+  app.innerHTML = `<div class="auth"><div class="auth-card">
+    <div class="auth-brand"><img src="/icon.svg" alt=""><div><b>Colis<i class="brand-mg"><b>.</b>mg</i></b><span class="muted small">${mg ? 'Dingana farany' : 'Dernière étape'}</span></div></div>
+    <h2 style="margin:4px 0">${mg ? 'Ny laharan-telefaonina' : 'Votre numéro de téléphone'}</h2>
+    <p class="small muted" style="margin:0 0 12px">${mg ? 'Io no hifandraisan\'ny agent sy ny livreur aminao. Tsy mila tenimiafina : azonao ampiana ao amin\'ny mombamomba anao any aoriana.' : 'L\'agent et le livreur vous contactent sur ce numéro. Pas besoin de mot de passe : vous pourrez en ajouter un plus tard dans votre profil.'}</p>
+    <form class="stack" data-gform>
+      <label class="field"><span>${t('name')}</span><input class="input" name="name" required minlength="2" value="${esc(g.name || '')}"></label>
+      <label class="field"><span>${t('phone')}</span><input class="input" name="phone" type="tel" inputmode="tel" placeholder="034 12 345 67" required autocomplete="tel" value="${esc(g.phone || '')}"></label>
+      ${g.email ? `<div class="small muted">Google : ${esc(g.email)}</div>` : ''}
+      <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" name="accept_terms"> <span>${mg ? 'Novakiako ary ekeko ny' : 'J\'ai lu et j\'accepte les'} <a href="#" data-gterms>${mg ? 'fepetra sy ny saran\'ny fanaterana' : 'conditions de livraison et les tarifs'}</a> ${mg ? 'Colis.mg.' : 'de Colis.mg.'}</span></label>
+      <button class="btn primary lg block" type="submit">${mg ? 'Hamorona ny kaontiko' : 'Créer mon compte'}</button>
+      <button class="btn block" type="button" data-gback>${mg ? 'Hiverina' : 'Retour'}</button>
+    </form></div></div>`;
+  const f = app.querySelector('[data-gform]');
+  app.querySelector('[data-gterms]').onclick = (e) => { e.preventDefault(); import('./terms.js').then((m) => m.showConditions()); };
+  app.querySelector('[data-gback]').onclick = () => authView('login');
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    if (!f.accept_terms.checked) return toast(mg ? 'Asio marika ny « ekeko ny fepetra »' : 'Cochez « J\'ai lu et j\'accepte les conditions »', 'err');
+    googleSignIn(credential, { phone: f.phone.value.trim(), name: f.name.value.trim(), email: g.email, accept_terms: true });
+  };
 }
 
 setTimeout(installBanner, 1500); // proposer l'icône sur l'écran dès la première visite

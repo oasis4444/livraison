@@ -20,6 +20,8 @@ class Stmt {
 export function createD1(migrationsDir, file = ':memory:') {
   const db = new DatabaseSync(file);
   for (const f of readdirSync(migrationsDir).sort()) db.exec(readFileSync(`${migrationsDir}/${f}`, 'utf8'));
+  // Les tests anciens vérifient la programmation automatique : mode agent coupé par défaut (tests/agent.test.mjs l'active).
+  db.exec("UPDATE settings SET value = '0' WHERE key = 'agent_mode'");
   return {
     raw: db,
     prepare: (sql) => new Stmt(db, sql),

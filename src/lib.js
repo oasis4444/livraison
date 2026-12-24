@@ -28,16 +28,17 @@ export function json(data, status = 200, extra = {}) {
 export function withSecurityHeaders(res) {
   const r = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
-  r.headers.set('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
+  r.headers.set('Permissions-Policy', 'geolocation=(self), camera=(), microphone=(self)');
   r.headers.set(
     'Content-Security-Policy',
     [
       "default-src 'self'",
-      "script-src 'self' https://unpkg.com",
-      "style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com",
+      "script-src 'self' https://unpkg.com https://accounts.google.com",
+      "frame-src https://accounts.google.com",
+      "style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com https://accounts.google.com",
       "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://unpkg.com https://server.arcgisonline.com",
       // + Central IA de l'administrateur (sur son Mac ou par son adresse Tailscale …ts.net)
-      "connect-src 'self' https://photon.komoot.io https://nominatim.openstreetmap.org https://routing.openstreetmap.de https://tiles.openfreemap.org https://unpkg.com https://*.ts.net http://127.0.0.1:8000 http://localhost:8000",
+      "connect-src 'self' https://accounts.google.com https://photon.komoot.io https://nominatim.openstreetmap.org https://routing.openstreetmap.de https://tiles.openfreemap.org https://unpkg.com https://*.ts.net http://127.0.0.1:8000 http://localhost:8000",
       "worker-src 'self' blob:",
       "child-src blob:",
       "font-src 'self' data: https://fonts.gstatic.com https://tiles.openfreemap.org",
