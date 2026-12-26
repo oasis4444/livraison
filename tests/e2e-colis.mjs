@@ -144,6 +144,16 @@ try {
     await admin.screenshot({ path: 'tests/screens/20-admin-api.png' });
     await admin.click('.modal-back [data-x]');
   });
+  await step('admin : téléphone de la société du livreur (lier, bloquer, check-list)', async () => {
+    await admin.click('[data-v=couriers]'); await admin.click('[data-act=phone]'); await admin.waitForSelector('.modal [data-lbl]');
+    await admin.fill('.modal [data-lbl]', 'Samsung A15 · IMEI 356789012345678 · puce 034 11 111 11'); await admin.press('.modal [data-lbl]', 'Tab');
+    await admin.waitForSelector('text=Téléphone enregistré');
+    await admin.click('.modal [data-bind]'); await admin.waitForSelector('.modal >> text=En attente de la prochaine connexion');
+    await admin.click('.modal details summary');
+    await admin.screenshot({ path: 'tests/screens/70-telephone-societe.png' });
+    await admin.click('.modal [data-lock]'); await admin.waitForSelector('.modal >> text=Autorisée');
+    await admin.click('.modal-back [data-x]');
+  });
   await step('admin : saisit l\'heure de départ et l\'axe du livreur ; le livreur les voit sans pouvoir les changer', async () => {
     await admin.click('[data-v=couriers]'); await admin.click('[data-act=planning]');
     await admin.click('.modal [data-add]');

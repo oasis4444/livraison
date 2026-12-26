@@ -131,6 +131,25 @@ export async function alertHolds(env) {
       }
     }
   }
+  // Téléphones des livreurs : GPS coupé pendant qu'il a des colis, batterie faible.
+  const silent = Number(st.gps_silent_min ?? 10), low = Number(st.battery_low ?? 15);
+  const phones = await all(env, `SELECT u.id, u.name, c.last_seen, c.lat, c.lng, c.battery, c.battery_at,
+      (SELECT COUNT(*) FROM shipments s WHERE s.status IN ('assigned','picked_up') AND (s.courier_id = u.id OR s.pickup_courier_id = u.id OR s.delivery_courier_id = u.id)) AS open
+    FROM users u JOIN couriers c ON c.user_id = u.id WHERE u.role = 'courier' AND u.status = 'active'`);
+  for (const c of phones) {
+    if (!c.open) continue;
+    if (silent > 0 && c.last_seen && now() - c.last_seen > silent * 60e3 && now() - c.last_seen < 12 * 3600e3 && await sendOnce(env, `gps:${c.id}:${c.last_seen}`)) {
+      const mn = Math.round((now() - c.last_seen) / 60e3);
+      await alertAdmins(env, 'alert', `📵 ${c.name} n'envoie plus sa position depuis ${mn} min (${c.open} colis en cours) — téléphone éteint, sans réseau ou GPS coupé ? Appelez-le.`, null, c.id, c.lat, c.lng); n += 1;
+    }
+    if (low > 0 && c.battery != null && c.battery <= low && c.battery_at && now() - c.battery_at < 30 * 60e3) {
+      const lvl = c.battery <= 5 ? 'crit' : 'low';
+      if (await sendOnce(env, `batt:${c.id}:${new Date(now() + H3).toISOString().slice(0, 13)}:${lvl}`)) {
+        await notify(env, [c.id], 'battery', '🔋 Batterie faible', `${c.battery} % : rechargez le téléphone pour rester suivi.`);
+        await alertAdmins(env, 'alert', `🔋 Batterie du téléphone de ${c.name} : ${c.battery} % (${c.open} colis en cours)`, null, c.id); n += 1;
+      }
+    }
+  }
   if (C > 0) {
     const day = new Date(now() + H3).toISOString().slice(0, 10);
     for (const d of await courierDues(env)) {
@@ -1875,7 +1894,7 @@ export async function liveShipments(env) {
 async function opsBoard(ctx, env) {
   const days = int(ctx.url.searchParams.get('days') || 1, { min: 1, max: 366 });
   const from = mgMidnight(-(days - 1));
-  const couriers = await all(env, `SELECT u.id, u.name, u.phone, c.vehicle, c.available, c.lat, c.lng, c.last_seen FROM users u JOIN couriers c ON c.user_id = u.id
+  const couriers = await all(env, `SELECT u.id, u.name, u.phone, c.vehicle, c.available, c.lat, c.lng, c.last_seen, c.battery, c.battery_at FROM users u JOIN couriers c ON c.user_id = u.id
     WHERE u.role = 'courier' AND u.status = 'active' ORDER BY u.name`);
   const runs = await activeRuns(env);
   const rows = await all(env, `${SHIP_SQL} WHERE s.status IN ('pending','assigned','picked_up') OR (s.done_at >= ? AND s.status IN ('delivered','refused','cancelled')) ORDER BY s.created_at DESC LIMIT 500`, from);

@@ -163,6 +163,53 @@ function phoneBig(p, label = '') {
   return `<span class="ph-big">${label ? `<small>${esc(label)}</small>` : ''}<a class="ph-num" href="tel:${esc(p)}">📞 ${esc(phoneFmt(p))}</a>
     <a class="ph-b wa" href="${waLink(p)}" target="_blank" rel="noopener" title="WhatsApp">WhatsApp</a><a class="ph-b" href="sms:${esc(p)}" title="SMS">SMS</a></span>`;
 }
+// Téléphone de la société d'un livreur : compte lié au téléphone, batterie, GPS, perte ou vol.
+async function phonePanel(id, name) {
+  let d = (await api('GET', `/api/admin/couriers/${id}/device`)).device;
+  const m = modal(`📱 Téléphone de la société — ${esc(name)}`, '<div data-ph></div>', { wide: true });
+  const set = async (body, msg) => { try { d = (await api('POST', `/api/admin/couriers/${id}/device`, body)).device; toast(msg, 'ok'); draw(); } catch (e) { toastErr(e); } };
+  const draw = () => {
+    const recent = (at, min) => at && Date.now() - at < min * 60e3;
+    m.el.querySelector('[data-ph]').innerHTML = `<div class="stack">
+      <label class="field"><span>Téléphone (marque, modèle, IMEI, n° de la puce)</span><input class="input" data-lbl value="${esc(d.device_label || '')}" placeholder="Samsung A15 · IMEI 35… · puce 034 …"></label>
+      <div class="ph-grid">
+        <div><small>Compte lié au téléphone</small><b>${d.bound ? `🔒 Oui, depuis ${dt(d.device_bound_at)}` : d.device_bind ? '⏳ En attente de la prochaine connexion' : '— Non'}</b></div>
+        <div><small>Ouverture sur un autre téléphone</small><b>${d.device_lock ? '⛔ Refusée' : '✅ Autorisée'}</b></div>
+        <div><small>Batterie</small><b>${d.battery != null ? `${d.battery <= 15 ? '🪫' : '🔋'} ${d.battery} %${recent(d.battery_at, 60) ? '' : ` (${dt(d.battery_at)})`}` : '—'}</b></div>
+        <div><small>Dernière position</small><b>${d.last_seen ? `${recent(d.last_seen, 3) ? '🟢' : '⚪'} ${dt(d.last_seen)}` : '—'}${d.lat != null ? ` · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${d.lat},${d.lng}">voir</a>` : ''}</b></div>
+        <div><small>GPS permanent (Traccar)</small><b>${d.gps_on ? (recent(d.gps_seen, 10) ? '🟢 actif' : `⚪ silencieux depuis ${d.gps_seen ? dt(d.gps_seen) : 'toujours'}`) : '— non installé'}</b></div>
+        <div><small>Connexions ouvertes</small><b>${d.sessions}</b></div>
+      </div>
+      <div class="row wrap" style="gap:8px">
+        <button class="btn primary" data-bind>🔗 Lier au téléphone qui se connectera</button>
+        <button class="btn" data-lock>${d.device_lock ? '🔓 Autoriser les autres téléphones' : '🔒 N\'ouvrir que sur ce téléphone'}</button>
+        <button class="btn" data-out>Déconnecter partout</button>
+        <button class="btn" data-gps>📡 GPS permanent</button>
+        <button class="btn danger" data-lost>🚨 Téléphone perdu ou volé</button>
+      </div>
+      <details class="small"><summary><b>Comment remettre un téléphone à un livreur (à faire une fois)</b></summary><ol style="margin:6px 0 0 18px;padding:0;display:grid;gap:4px">
+        <li>Notez la marque, le modèle, l'IMEI (taper <code>*#06#</code>) et le numéro de la puce ci-dessus ; faites signer une décharge au livreur.</li>
+        <li>Connectez le téléphone au <b>compte Google de la société</b> (pas celui du livreur) et vérifiez que « Localiser mon appareil » est activé : en cas de perte, vous pourrez le faire sonner, le verrouiller ou l'effacer depuis <a href="https://www.google.com/android/find" target="_blank" rel="noopener">google.com/android/find</a>.</li>
+        <li>Mettez un code de verrouillage de l'écran et un code PIN sur la puce.</li>
+        <li>Installez Colis.mg (bouton « Installer l'application ») et <b>Traccar Client</b> (bouton « GPS permanent ») ; désactivez l'économie de batterie pour les deux.</li>
+        <li>Cliquez sur « Lier au téléphone qui se connectera », puis « N'ouvrir que sur ce téléphone », et connectez le livreur sur le téléphone : le compte est lié.</li>
+        <li>Si le téléphone est perdu ou volé : bouton rouge ci-dessus, puis « Localiser mon appareil » de Google, et appelez l'opérateur pour bloquer la puce.</li></ol></details>
+      <p class="tiny muted">L'adresse IP d'un téléphone change sans arrêt (réseau mobile, Wi-Fi) et ne donne pas sa position : on lie donc le compte à un identifiant gardé dans l'application, et la position vient du GPS.</p>
+    </div>`;
+    const q = (s) => m.el.querySelector(s);
+    q('[data-lbl]').onchange = (e) => set({ label: e.target.value.trim() }, 'Téléphone enregistré');
+    q('[data-bind]').onclick = () => set({ bind: true, lock: true }, 'Connectez maintenant le livreur sur le téléphone de la société');
+    q('[data-lock]').onclick = () => set({ lock: !d.device_lock }, d.device_lock ? 'Les autres téléphones sont autorisés' : 'Le compte ne s\'ouvre plus que sur ce téléphone');
+    q('[data-out]').onclick = () => set({ logout: true }, 'Déconnecté de tous les téléphones');
+    q('[data-gps]').onclick = () => gpsSetup({ base: `/api/admin/couriers/${id}/gps-key`, name, admin: true }).catch(toastErr);
+    q('[data-lost]').onclick = async () => {
+      if (!(await confirmBox(`Déclarer perdu ou volé le téléphone de ${name} ? Le compte est déconnecté tout de suite et ne pourra plus s'ouvrir sans votre accord. Le GPS permanent reste actif pour suivre le téléphone.`))) return;
+      try { d = (await api('POST', `/api/admin/couriers/${id}/lost`)).device; toast('Compte déconnecté et bloqué — localisez le téléphone avec Google', 'ok'); draw(); } catch (e) { toastErr(e); }
+    };
+  };
+  draw();
+}
+
 // Lien Google Maps : itinéraire entre deux lieux, avec le point s'il est connu, sinon le texte (adresse + repère).
 const mapsUrl = (a, aTxt, b, bTxt) => {
   const q = (pt, txt) => (pt ? pt.join(',') : encodeURIComponent(`${String(txt || '').replace(/[()]/g, ' ')}, Antananarivo`));
@@ -314,7 +361,7 @@ const VIEWS = {
         const mine = live.filter((p) => [p.courier_id, p.pickup_courier_id, p.delivery_courier_id].includes(c2.id)).length;
         const seen = c2.last_seen ? agoMin(c2.last_seen, now) : 'jamais';
         return `<div class="ag-cour" data-ag-cour="${c2.id}"><span class="ag-st ${c2.online ? 'on' : c2.available ? 'stale' : ''}"></span><div class="grow"><b>${vehIcon(c2.vehicle)} ${esc(c2.name)}</b>
-          <div class="tiny muted">${c2.online ? 'En service' : c2.available ? `⚠ GPS perdu · vu ${seen}` : `Hors service · vu ${seen}`}${c2.run ? ` · 🚀 → ${esc(c2.run.to)}` : ''} · ${mine} colis</div></div>
+          <div class="tiny muted">${c2.online ? 'En service' : c2.available ? `⚠ GPS perdu · vu ${seen}` : `Hors service · vu ${seen}`}${c2.run ? ` · 🚀 → ${esc(c2.run.to)}` : ''} · ${mine} colis${c2.battery != null && now - (c2.battery_at || 0) < 3600e3 ? ` · ${c2.battery <= 15 ? '🪫' : '🔋'} ${c2.battery} %` : ''}</div></div>
           <a class="btn sm" href="tel:${esc(c2.phone)}">📞 ${esc(phoneFmt(c2.phone))}</a></div>`;
       }).join('') : '<p class="muted small">Aucun livreur.</p>';
       $('[data-ag-pick]').innerHTML = toPick.length ? toPick.map(prow).join('') : '<p class="muted small">Rien à récupérer.</p>';
@@ -1081,7 +1128,7 @@ async function usersView(role) {
       <td style="white-space:nowrap">${u.status !== 'active' ? `<button class="btn sm primary" data-act="ustatus" data-id="${u.id}" data-s="active">${u.status === 'pending' ? 'Valider' : 'Activer'}</button>` : ''}
         ${u.status === 'pending' ? `<button class="btn sm danger" data-act="ustatus" data-id="${u.id}" data-s="rejected">Refuser</button>` : ''}
         ${u.status === 'active' ? `<button class="btn sm danger" data-act="ustatus" data-id="${u.id}" data-s="suspended">Suspendre</button>` : ''}
-        ${isC && u.status === 'active' ? `<button class="btn sm" data-act="planning" data-id="${u.id}" data-name="${esc(u.name)}" data-veh="${u.vehicle || 'velo'}" title="Axes & horaires">🧭 Axes</button><button class="btn sm" data-act="tx" data-id="${u.id}" data-name="${esc(u.name)}" title="Opération">💰</button><button class="btn sm ${u.gps_on ? '' : 'ghost'}" data-act="gpsperm" data-id="${u.id}" data-name="${esc(u.name)}" title="GPS permanent (application fermée)">📡${u.gps_on ? (u.gps_seen > Date.now() - 600e3 ? ' 🟢' : ' ⚪') : ''}</button>` : ''}
+        ${isC && u.status === 'active' ? `<button class="btn sm" data-act="planning" data-id="${u.id}" data-name="${esc(u.name)}" data-veh="${u.vehicle || 'velo'}" title="Axes & horaires">🧭 Axes</button><button class="btn sm" data-act="tx" data-id="${u.id}" data-name="${esc(u.name)}" title="Opération">💰</button><button class="btn sm ${u.gps_on ? '' : 'ghost'}" data-act="gpsperm" data-id="${u.id}" data-name="${esc(u.name)}" title="GPS permanent (application fermée)">📡${u.gps_on ? (u.gps_seen > Date.now() - 600e3 ? ' 🟢' : ' ⚪') : ''}</button><button class="btn sm ${u.device_lock ? '' : 'ghost'}" data-act="phone" data-id="${u.id}" data-name="${esc(u.name)}" title="Téléphone de la société">📱${u.device_lock ? (u.device_bound ? ' 🔒' : ' ⏳') : ''}${u.battery != null && u.battery_at > Date.now() - 3600e3 ? ` ${u.battery}%` : ''}</button>` : ''}
         <button class="btn sm ghost" data-act="uedit" data-id="${u.id}" data-name="${esc(u.name)}" data-phone="${esc(u.phone)}" data-email="${esc(u.email || '')}" data-role="${esc(u.role)}" data-cin="${esc(u.cin || '')}" title="Modifier le nom, le téléphone, l'e-mail${isC ? ' ou le CIN' : ''}">✏️</button><button class="btn sm ghost" data-act="pwreset" data-id="${u.id}" data-name="${esc(u.name)}" title="Nouveau mot de passe">🔑</button>${isC ? `<button class="btn sm ghost" data-act="cdel" data-id="${u.id}" data-name="${esc(u.name)}" title="Supprimer ce livreur">🗑️</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11" class="muted">Aucun</td></tr>'}
     </tbody></table></div>`;
 }
@@ -1324,6 +1371,7 @@ const actions = {
     };
   },
   newcourier: () => courierForm(),
+  phone: (el) => phonePanel(Number(el.dataset.id), el.dataset.name).catch(toastErr),
   gpsperm: (el) => gpsSetup({ base: `/api/admin/couriers/${el.dataset.id}/gps-key`, name: el.dataset.name, admin: true }).catch(toastErr),
   pfilter: () => { sessionStorage.setItem('adm_pst', $('[data-pf=status]').value); sessionStorage.setItem('adm_pq', $('[data-pf=q]').value); sessionStorage.setItem('adm_pc', $('[data-pf=courier]').value); sessionStorage.setItem('adm_pp', $('[data-pf=paid]').value); show(); },
   pexport: async () => {

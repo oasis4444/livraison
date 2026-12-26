@@ -2,7 +2,7 @@
 import {
   state, t, api, esc, $, $$, bind, toast, toastErr, modal, confirmBox, promptBox, ar, km, dt, time, initials, stars, statusPill, phoneFmt,
   makeMap, icons, upsertMarker, pruneMarkers, bikeRoute, etaMin, vehIcon, getPosition, hm, every, geocode, startNotifications, showNotifications, setNotifOpener, supportChat, profileForm,
-  sendSOS, complaintForm, chatHtml, haversine, beep, logout, chatBubble, gpsSetup,
+  sendSOS, complaintForm, chatHtml, haversine, beep, logout, chatBubble, gpsSetup, batteryLevel,
 } from './core.js';
 import { c, shipCard, shipDetail, courierScheduleEditor, courierTripsEditor, scheduleHtml, stepLabel, nextAction } from './colis.js';
 
@@ -176,7 +176,7 @@ async function sendPos() {
   const p = { lat: pos[0], lng: pos[1], at: posAt || Date.now() };
   if (qLoad().length) { queuePoint(p); return flushQueue(); } // garder l'ordre : d'abord les points en attente
   let r;
-  try { r = await api('POST', '/api/courier/location', { lat: p.lat, lng: p.lng }); }
+  try { r = await api('POST', '/api/courier/location', { lat: p.lat, lng: p.lng, battery: await batteryLevel() }); }
   catch (e) { if (e.offline) queuePoint(p); return; }
   if (r.active_delivery && !active) checkActive();
   if (r.stages?.length) { for (const [ref, st] of r.stages) toast(`${ref} · ${stepLabel(st)}`, 'ok'); if (tab === 'colis') loadMissions(); }

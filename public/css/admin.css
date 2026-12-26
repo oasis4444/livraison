@@ -236,3 +236,7 @@
 .ad .ag-drawer .input { width: 100%; min-width: 0; box-sizing: border-box; }
 .ad .ag-drawer .ag-contacts { grid-template-columns: 1fr; }
 .ad .ag-drawer.hidden { display: none; }
+.ph-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.ph-grid > div { padding: 10px 12px; border-radius: 12px; background: #f3f8fc; border: 1px solid #d9e8f3; }
+.ph-grid small { display: block; color: var(--muted, #6b7c8a); font-size: .74rem; margin-bottom: 2px; }
+.ph-grid b { font-size: .92rem; }

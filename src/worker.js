@@ -85,6 +85,7 @@ const STAFF_RULES = [
   [/^\/api\/admin\/(settings|zones|promos|sms-|merchants|tsena|sync-log|audit|export|staff|centralia)/, 'system'],
   [/^POST \/api\/admin\/users$|^\S+ \/api\/admin\/users\/\d+\/password$/, 'system'],
   [/^DELETE \/api\/admin\/couriers\/\d+$/, 'system'],
+  [/^\S+ \/api\/admin\/couriers\/\d+\/(device|lost)$/, 'couriers'],
   [/^\S+ \/api\/admin\/(cash|vendors|transactions)|\/settle$|\/payment$/, 'cash'],
   [/^GET \/api\/admin\/support\/unread$/, null],
   [/^GET \/api\/admin\/agent$/, ['agent', 'ops']],
@@ -227,6 +228,60 @@ async function socialLogin(ctx, env, st, { col, id, name: pname, email, via }) {
   return json({ token: await createSession(env, user), user: publicUser(user) });
 }
 
+// ---------------------------------------------------------------- téléphones de la société
+// Chaque téléphone a un identifiant tiré au hasard et gardé par l'application. Le centre peut lier le compte d'un
+// livreur à « son » téléphone : le compte ne s'ouvre alors que sur ce téléphone. Téléphone perdu : tout est coupé
+// à distance (sessions), mais le GPS permanent continue d'envoyer la position pour le retrouver.
+const devId = (v) => { const s = String(v ?? '').trim(); return /^[\w-]{16,64}$/.test(s) ? s : null; };
+async function deviceCheck(ctx, env, user) {
+  const c = await one(env, 'SELECT device_id, device_lock, device_bind, device_label FROM couriers WHERE user_id = ?', user.id);
+  if (!c) return;
+  const dev = devId(ctx.body.device_id);
+  if (c.device_bind) {
+    if (!dev) fail(400, 'device_required', 'Mettez à jour l\'application puis reconnectez-vous');
+    await run(env, 'UPDATE couriers SET device_id = ?, device_bind = 0, device_bound_at = ? WHERE user_id = ?', dev, now(), user.id);
+    await run(env, 'DELETE FROM sessions WHERE user_id = ?', user.id); // anciens téléphones déconnectés
+    await audit(env, ctx, 'device_bound', { label: c.device_label || null });
+    return;
+  }
+  if (c.device_lock && (!c.device_id || dev !== c.device_id)) {
+    await audit(env, ctx, 'login_refused_device', {});
+    await alertAdmins(env, 'alert', `📵 Tentative de connexion de ${user.name} sur un autre téléphone que celui de la société`, null, user.id);
+    fail(403, 'device_locked', c.device_id ? 'Ce compte livreur ne s\'ouvre que sur le téléphone de la société. Contactez le centre.' : 'Le téléphone de la société n\'est pas encore lié à votre compte : demandez au centre.');
+  }
+}
+async function adminDeviceGet(ctx, env) {
+  const id = int(ctx.params.id);
+  const c = await one(env, `SELECT c.device_id, c.device_label, c.device_lock, c.device_bind, c.device_bound_at, c.battery, c.battery_at, c.last_seen, c.lat, c.lng, c.gps_seen,
+      (c.gps_key IS NOT NULL) AS gps_on, (SELECT COUNT(*) FROM sessions s WHERE s.user_id = c.user_id AND s.expires_at > ?) AS sessions
+    FROM couriers c WHERE c.user_id = ?`, now(), id) || fail(404, 'not_found', 'Livreur introuvable');
+  const { device_id, ...rest } = c;
+  return json({ device: { ...rest, bound: !!device_id, device_lock: !!c.device_lock, device_bind: !!c.device_bind, gps_on: !!c.gps_on } });
+}
+async function adminDeviceSet(ctx, env) {
+  const id = int(ctx.params.id), b = ctx.body;
+  await one(env, 'SELECT user_id FROM couriers WHERE user_id = ?', id) || fail(404, 'not_found', 'Livreur introuvable');
+  const what = [];
+  if (b.label != null) { await run(env, 'UPDATE couriers SET device_label = ? WHERE user_id = ?', str(b.label, { min: 0, max: 160, name: 'Téléphone' }) || null, id); what.push('label'); }
+  if (b.lock != null) { await run(env, 'UPDATE couriers SET device_lock = ? WHERE user_id = ?', b.lock ? 1 : 0, id); what.push(b.lock ? 'lock' : 'unlock'); }
+  if (b.bind) { await run(env, 'UPDATE couriers SET device_bind = 1, device_id = NULL, device_bound_at = NULL WHERE user_id = ?', id); what.push('bind'); }
+  if (b.unbind) { await run(env, 'UPDATE couriers SET device_bind = 0, device_id = NULL, device_bound_at = NULL WHERE user_id = ?', id); what.push('unbind'); }
+  if (b.logout) { await run(env, 'DELETE FROM sessions WHERE user_id = ?', id); what.push('logout'); }
+  await audit(env, ctx, 'courier_device', { courier: id, what });
+  return adminDeviceGet(ctx, env);
+}
+// Téléphone perdu ou volé : déconnexion immédiate, compte bloqué sur tout autre téléphone ; le GPS permanent
+// reste actif pour suivre le téléphone (le couper à part si besoin).
+async function adminDeviceLost(ctx, env) {
+  const id = int(ctx.params.id);
+  const u = await one(env, "SELECT id, name FROM users WHERE id = ? AND role = 'courier'", id) || fail(404, 'not_found', 'Livreur introuvable');
+  await run(env, 'DELETE FROM sessions WHERE user_id = ?', id);
+  await run(env, 'UPDATE couriers SET device_id = NULL, device_bind = 0, device_lock = 1, available = 0 WHERE user_id = ?', id);
+  await audit(env, ctx, 'courier_device_lost', { courier: id });
+  await alertAdmins(env, 'alert', `🚨 Téléphone de ${u.name} déclaré perdu ou volé : compte déconnecté et bloqué`, null, id);
+  return adminDeviceGet(ctx, env);
+}
+
 async function login(ctx, env) {
   const phone = normalizePhone(ctx.body.phone);
   const password = str(ctx.body.password, { min: 1, max: 128, name: 'Mot de passe' });
@@ -244,6 +299,7 @@ async function login(ctx, env) {
   if (user.status === 'rejected') fail(403, 'rejected', 'Inscription refusée. Contactez le support.');
   await run(env, 'UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?', user.id);
   ctx.user = user;
+  if (user.role === 'courier') await deviceCheck(ctx, env, user);
   await audit(env, ctx, 'login');
   return json({ token: await createSession(env, user), user: publicUser(user) });
 }
@@ -267,7 +323,7 @@ async function acceptTerms(ctx, env) {
 async function courierProfile(env, id) {
   const c = await one(env, 'SELECT * FROM couriers WHERE user_id = ?', id);
   if (!c) return null;
-  const { gps_key, ...rest } = c; // la clé GPS ne circule que dans l'écran « GPS permanent »
+  const { gps_key, device_id, ...rest } = c; // la clé GPS ne circule que dans l'écran « GPS permanent »
   return { ...rest, gps_on: !!gps_key, rating: c.rating_count ? Math.round((c.rating_sum / c.rating_count) * 10) / 10 : null };
 }
 
@@ -631,9 +687,17 @@ async function setAvailability(ctx, env) {
   return json({ ok: true, available: !!avail });
 }
 
+// Niveau de batterie du téléphone (0–100, ou 0–1 envoyé par le navigateur).
+async function saveBattery(env, uid, v) {
+  let b = Number(v); if (v == null || v === '' || !Number.isFinite(b)) return;
+  if (b <= 1 && String(v).includes('.')) b *= 100;
+  b = Math.round(Math.min(100, Math.max(0, b)));
+  await run(env, 'UPDATE couriers SET battery = ?, battery_at = ? WHERE user_id = ?', b, now(), uid);
+}
 async function postLocation(ctx, env) {
   const u = ctx.user;
   const c = await courierGuard(env, u);
+  await saveBattery(env, u.id, ctx.body.battery);
   const [lat, lng] = coord(ctx.body.lat, ctx.body.lng);
   const t = now();
   const active = await one(env, "SELECT id FROM deliveries WHERE courier_id = ? AND status IN ('assigned','picked_up')", u.id);
@@ -673,6 +737,7 @@ async function postLocations(ctx, env) {
 async function savePoints(env, u, c, pts) {
   pts.sort((a, b) => a.at - b.at);
   if (!pts.length) return { ok: true, saved: 0 };
+  await saveBattery(env, u.id, pts[pts.length - 1].batt);
   const active = await one(env, "SELECT id FROM deliveries WHERE courier_id = ? AND status IN ('assigned','picked_up')", u.id);
   await env.DB.batch(pts.map((p) => q(env, 'INSERT INTO positions (courier_id, delivery_id, lat, lng, at) VALUES (?,?,?,?,?)', u.id, active?.id ?? null, p.lat, p.lng, p.at)));
   const last = pts[pts.length - 1];
@@ -1037,7 +1102,7 @@ async function adminUsers(ctx, env) {
   const search = (p.get('q') || '').trim();
   await ensureEmailColumn(env);
   let sql = `SELECT u.id, u.phone, u.name, u.email, u.role, u.status, u.is_business, u.company, u.cancel_count, u.created_at,
-      c.vehicle, c.cin, c.address, c.emergency_contact, c.doc_note, c.available, c.balance, c.rating_sum, c.rating_count, c.last_seen, c.subscription_until, c.gps_seen, (c.gps_key IS NOT NULL) AS gps_on,
+      c.vehicle, c.cin, c.address, c.emergency_contact, c.doc_note, c.available, c.balance, c.rating_sum, c.rating_count, c.last_seen, c.subscription_until, c.gps_seen, (c.gps_key IS NOT NULL) AS gps_on, c.battery, c.battery_at, c.device_lock, (c.device_id IS NOT NULL) AS device_bound, c.device_label,
       (SELECT COUNT(*) FROM deliveries d WHERE (d.client_id = u.id OR d.courier_id = u.id) AND d.status='delivered') AS delivered
     FROM users u LEFT JOIN couriers c ON c.user_id = u.id WHERE 1=1`;
   const args = [];
@@ -1644,6 +1709,9 @@ route('POST', '/api/auth/register', null, register);
 route('POST', '/api/auth/login', null, login);
 route('POST', '/api/auth/google', null, googleAuth);
 route('POST', '/api/auth/facebook', null, facebookAuth);
+route('GET', '/api/admin/couriers/:id/device', ['admin'], adminDeviceGet);
+route('POST', '/api/admin/couriers/:id/device', ['admin'], adminDeviceSet);
+route('POST', '/api/admin/couriers/:id/lost', ['admin'], adminDeviceLost);
 route('POST', '/api/auth/logout', ANY, logout);
 route('GET', '/api/me', ANY, me);
 route('POST', '/api/terms/accept', ['client'], acceptTerms);

@@ -1,5 +1,5 @@
 // Point d'entrée : authentification puis interface selon le rôle.
-import { state, t, setLang, api, esc, $, bind, toast, toastErr, langSwitch, TOKEN_KEY, tokenKeyFor, installBanner } from './core.js';
+import { state, t, setLang, api, esc, $, bind, toast, toastErr, langSwitch, TOKEN_KEY, tokenKeyFor, installBanner, deviceId } from './core.js';
 
 setLang(state.lang);
 const app = $('#app');
@@ -205,7 +205,7 @@ function courierLoginView() {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]'); btn.disabled = true;
     try {
-      const r = await api('POST', '/api/auth/login', Object.fromEntries(new FormData(form)));
+      const r = await api('POST', '/api/auth/login', { ...Object.fromEntries(new FormData(form)), device_id: deviceId() });
       localStorage.setItem(tokenKeyFor(r.user.role), r.token); state.token = r.token;
       boot();
     } catch (err) { toastErr(err); btn.disabled = false; }
@@ -264,7 +264,7 @@ function authView(mode = 'login', role = 'client') {
       if (!data.accept_terms) { btn.disabled = false; return toast(state.lang === 'mg' ? 'Asio marika ny « ekeko ny fepetra »' : 'Cochez « J\'ai lu et j\'accepte les conditions »', 'err'); }
     }
     try {
-      const r = await api('POST', mode === 'register' ? '/api/auth/register' : '/api/auth/login', data);
+      const r = await api('POST', mode === 'register' ? '/api/auth/register' : '/api/auth/login', { ...data, device_id: deviceId() });
       localStorage.setItem(tokenKeyFor(r.user.role), r.token);
       state.token = r.token;
       if (/^#(connexion|inscription)$/.test(location.hash)) history.replaceState(null, '', '/');

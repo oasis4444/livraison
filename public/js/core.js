@@ -350,6 +350,20 @@ const KIND_FR = { pharmacy: 'Pharmacie', school: 'École', university: 'Universi
   restaurant: 'Restaurant', cafe: 'Café', hotel: 'Hôtel', place_of_worship: 'Église / lieu de culte', fuel: 'Station-service', bus_station: 'Gare routière', bus_stop: 'Arrêt de bus', townhall: 'Mairie',
   police: 'Police', post_office: 'Poste', shop: 'Boutique', mall: 'Centre commercial', suburb: 'Quartier', neighbourhood: 'Quartier', quarter: 'Quartier', village: 'Village', primary: 'Route', secondary: 'Route',
   tertiary: 'Rue', residential: 'Rue', road: 'Rue', stadium: 'Stade', park: 'Parc', convenience: 'Épicerie', clothes: 'Boutique de vêtements', hardware: 'Quincaillerie', mobile_phone: 'Téléphonie' };
+// Identifiant de ce téléphone (tiré au hasard, gardé sur l'appareil) : sert à lier un compte livreur
+// au téléphone de la société. Ce n'est ni l'IMEI ni l'adresse IP.
+export function deviceId() {
+  try {
+    let d = localStorage.getItem('colis_device');
+    if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('colis_device', d); }
+    return d;
+  } catch { return null; }
+}
+// Niveau de batterie (0–100) si le navigateur le donne (Chrome Android).
+let battObj = null;
+export async function batteryLevel() {
+  try { battObj ||= await navigator.getBattery?.(); return battObj ? Math.round(battObj.level * 100) : null; } catch { return null; }
+}
 // Repères proches d'un point (sociétés, magasins, ambassades, banques, églises…) : servent à décrire le lieu
 // (« près de l'Ambassade de Libye ») et à proposer un repère au client. Source : OpenStreetMap (Photon).
 const POI_KEYS = ['amenity', 'shop', 'office', 'tourism', 'leisure', 'healthcare', 'craft', 'historic', 'building', 'public_transport', 'man_made'];
